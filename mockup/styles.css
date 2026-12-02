@@ -34,11 +34,13 @@ h3 { font-size: 14px; margin: 0; }
 /* ===== Layout ===== */
 .layout { display: grid; grid-template-columns: var(--sidebar) 1fr; min-height: 100vh; }
 .sidebar { position: sticky; top: 0; height: 100vh; overflow: hidden; background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 13px 11px; gap: 3px; }
-.sidebar-nav-content { flex: 1; width: 100%; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
-.sidebar-nav-content::-webkit-scrollbar { width: 4px; }
-.sidebar-nav-content::-webkit-scrollbar-track { background: transparent; }
-.sidebar-nav-content::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
-.sidebar-nav-content::-webkit-scrollbar-thumb:hover { background: var(--text-3); }
+.sidebar-nav-wrap { position: relative; flex: 1; width: 100%; min-width: 0; min-height: 0; }
+.sidebar-nav-content { width: 100%; height: 100%; min-width: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.sidebar-nav-content::-webkit-scrollbar { display: none; }
+.sidebar-scroll-track { position: absolute; z-index: 2; top: 0; right: -7px; bottom: 0; width: 12px; opacity: 0; pointer-events: none; touch-action: none; }
+.sidebar-scroll-track.is-scrollable { opacity: 1; pointer-events: auto; cursor: pointer; }
+.sidebar-scroll-thumb { position: absolute; top: 0; right: 5px; width: 1px; min-height: 18px; border-radius: 1px; background: var(--border-strong); }
+.sidebar-scroll-track:hover .sidebar-scroll-thumb { background: var(--text-3); }
 .brand { display: flex; align-items: center; gap: 10px; padding: 4px 10px 12px; font-weight: 700; font-size: 18px; letter-spacing: -.02em; }
 .brand-mark { width: 32px; height: 32px; border-radius: 9px; background: var(--brand); display: grid; place-items: center; color: #fff; }
 .brand span { color: var(--brand); }

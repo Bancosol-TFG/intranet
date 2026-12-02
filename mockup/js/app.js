@@ -479,7 +479,7 @@
     const focus = document.activeElement?.dataset?.filter, caret = document.activeElement?.selectionStart;
     app.innerHTML = `<div class="layout ${S.collapsed ? 'collapsed' : ''}">
       <aside class="sidebar" id="sidebar"><div class="brand"><span class="brand-mark">${icon('heart')}</span><span class="lbl">BANCOSOL</span><button class="btn ghost icon sm side-toggle" data-act="collapse" title="${S.collapsed ? 'Mostrar' : 'Ocultar'} barra lateral">${icon('sidebar')}</button></div>
-        <div class="sidebar-nav-content">${groups.map(g => { const items = mine.filter(n => (n.group || 'General') === g).map(navItem).join(''), collapsed = Boolean(S.navCollapsed[g]); if (g === 'General') return items; if (g === 'Campaña actual') { const campaign = V.helpers.selectedCampaign(); return `<div class="nav-campaign"><div class="nav-campaign-title-row"><b class="nav-campaign-title">${campaign ? esc(campaign.name) : 'Sin seleccionar'}</b><button class="nav-campaign-change" data-act="campaign-picker" aria-label="${campaign ? 'Cambiar campaña' : 'Seleccionar campaña'}" title="${campaign ? 'Cambiar campaña' : 'Seleccionar campaña'}">${icon('edit')}</button></div><div class="nav-tree">${items}</div></div>`; } return `<button class="nav-label ${collapsed ? 'collapsed' : ''}" data-act="toggle-nav-group" data-group="${esc(g)}" aria-expanded="${!collapsed}"><span>${esc(g)}</span>${icon('chev')}</button><div class="nav-group-items" ${collapsed ? 'hidden' : ''}>${items}</div>`; }).join('')}</div>
+        <div class="sidebar-nav-wrap"><div class="sidebar-nav-content">${groups.map(g => { const items = mine.filter(n => (n.group || 'General') === g).map(navItem).join(''), collapsed = Boolean(S.navCollapsed[g]); if (g === 'General') return items; if (g === 'Campaña actual') { const campaign = V.helpers.selectedCampaign(); return `<div class="nav-campaign"><div class="nav-campaign-title-row"><b class="nav-campaign-title">${campaign ? esc(campaign.name) : 'Sin seleccionar'}</b><button class="nav-campaign-change" data-act="campaign-picker" aria-label="${campaign ? 'Cambiar campaña' : 'Seleccionar campaña'}" title="${campaign ? 'Cambiar campaña' : 'Seleccionar campaña'}">${icon('edit')}</button></div><div class="nav-tree">${items}</div></div>`; } return `<button class="nav-label ${collapsed ? 'collapsed' : ''}" data-act="toggle-nav-group" data-group="${esc(g)}" aria-expanded="${!collapsed}"><span>${esc(g)}</span>${icon('chev')}</button><div class="nav-group-items" ${collapsed ? 'hidden' : ''}>${items}</div>`; }).join('')}</div><div class="sidebar-scroll-track" aria-hidden="true"><div class="sidebar-scroll-thumb"></div></div></div>
         </aside>
       <div class="main"><header class="topbar">
           <button class="btn ghost icon menu-toggle" data-act="side">${icon('menu')}</button>
@@ -494,8 +494,50 @@
               <button data-act="logout">${icon('users')}Cambiar de rol (demo)</button><hr><button data-act="logout" style="color:var(--danger)">${icon('logout')}Cerrar sesión</button></div>` : ''}</div>
         </header><main class="content fade-in">${page === 'solicitudes-cambio' ? V.helpers.changeRequestTabs(here) : ''}${campaignReadOnly ? '<div class="card card-pad campaign-readonly-notice">Campaña finalizada · modo de solo lectura. Puedes consultar los datos, pero no modificarlos.</div>' : ''}${views[page]()}</main></div></div>`;
     if (campaignReadOnly) disableCampaignMutations(app.querySelector('.content'));
+    bindSidebarScrollbar();
     if (focus) { const el = app.querySelector(`[data-filter="${focus}"]`); el?.focus(); if (el?.setSelectionRange && caret != null) el.setSelectionRange(caret, caret); }
     if (S.f.focus) app.querySelector('.shift.focus')?.scrollIntoView?.({ block: 'center' });
+  }
+
+  function bindSidebarScrollbar() {
+    const scrollArea = app.querySelector('.sidebar-nav-content');
+    const track = app.querySelector('.sidebar-scroll-track');
+    const thumb = app.querySelector('.sidebar-scroll-thumb');
+    if (!scrollArea || !track || !thumb) return;
+    const updateThumb = () => {
+      const maxScroll = scrollArea.scrollHeight - scrollArea.clientHeight;
+      const trackHeight = track.clientHeight;
+      const thumbHeight = maxScroll > 0 ? Math.max(18, trackHeight * scrollArea.clientHeight / scrollArea.scrollHeight) : trackHeight;
+      const thumbOffset = maxScroll > 0 ? (trackHeight - thumbHeight) * scrollArea.scrollTop / maxScroll : 0;
+      thumb.style.height = `${thumbHeight}px`;
+      thumb.style.transform = `translateY(${thumbOffset}px)`;
+      track.classList.toggle('is-scrollable', maxScroll > 0);
+    };
+    const scrollToPointer = event => {
+      const bounds = track.getBoundingClientRect();
+      const thumbHeight = thumb.offsetHeight;
+      const maxOffset = bounds.height - thumbHeight;
+      if (maxOffset <= 0) return;
+      const offset = Math.max(0, Math.min(maxOffset, event.clientY - bounds.top - thumbHeight / 2));
+      const maxScroll = scrollArea.scrollHeight - scrollArea.clientHeight;
+      scrollArea.scrollTop = offset / maxOffset * maxScroll;
+    };
+    scrollArea.addEventListener('scroll', updateThumb, { passive: true });
+    track.addEventListener('pointerdown', event => {
+      event.preventDefault();
+      track.setPointerCapture(event.pointerId);
+      scrollToPointer(event);
+    });
+    track.addEventListener('pointermove', event => {
+      if (track.hasPointerCapture(event.pointerId)) scrollToPointer(event);
+    });
+    track.addEventListener('pointerup', event => {
+      if (track.hasPointerCapture(event.pointerId)) track.releasePointerCapture(event.pointerId);
+    });
+    if (S.sidebarResize) window.removeEventListener('resize', S.sidebarResize);
+    S.sidebarResize = updateThumb;
+    window.addEventListener('resize', S.sidebarResize);
+    updateThumb();
   }
 
   function tutorialGuide() {
