@@ -154,6 +154,7 @@
   function saveSession(id) { try { if (id) sessionStorage.setItem('bs-user', String(id)); else sessionStorage.removeItem('bs-user'); } catch {} }
   try { const id = Number(sessionStorage.getItem('bs-user')); if (id) S.user = DB.users.find(u => u.id === id && u.status !== 'Inactivo') || null; } catch {}
   try { S.collapsed = localStorage.getItem('bs-side') === '1'; } catch {}
+  try { S.navCollapsed = JSON.parse(localStorage.getItem('bs-nav-groups') || '{}'); } catch { S.navCollapsed = {}; }
   Views.bind(S);
   document.documentElement.dataset.theme = S.theme;
 
@@ -478,7 +479,7 @@
     const focus = document.activeElement?.dataset?.filter, caret = document.activeElement?.selectionStart;
     app.innerHTML = `<div class="layout ${S.collapsed ? 'collapsed' : ''}">
       <aside class="sidebar" id="sidebar"><div class="brand"><span class="brand-mark">${icon('heart')}</span><span class="lbl">BANCOSOL</span><button class="btn ghost icon sm side-toggle" data-act="collapse" title="${S.collapsed ? 'Mostrar' : 'Ocultar'} barra lateral">${icon('sidebar')}</button></div>
-        ${groups.map(g => `${g === 'General' || g === 'Campaña actual' ? '' : `<div class="nav-label">${g}</div>`}${g === 'Campaña actual' ? (() => { const campaign = V.helpers.selectedCampaign(); return `<div class="nav-campaign"><div class="nav-campaign-title-row"><b class="nav-campaign-title">${campaign ? esc(campaign.name) : 'Sin seleccionar'}</b><button class="nav-campaign-change" data-act="campaign-picker" aria-label="${campaign ? 'Cambiar campaña' : 'Seleccionar campaña'}" title="${campaign ? 'Cambiar campaña' : 'Seleccionar campaña'}">${icon('edit')}</button></div></div>`; })() : ''}${(items => g === 'Campaña actual' ? `<div class="nav-tree">${items}</div>` : items)(mine.filter(n => (n.group || 'General') === g).map(navItem).join(''))}`).join('')}
+        <div class="sidebar-nav-content">${groups.map(g => { const items = mine.filter(n => (n.group || 'General') === g).map(navItem).join(''), collapsed = Boolean(S.navCollapsed[g]); if (g === 'General') return items; if (g === 'Campaña actual') { const campaign = V.helpers.selectedCampaign(); return `<div class="nav-campaign"><div class="nav-campaign-title-row"><b class="nav-campaign-title">${campaign ? esc(campaign.name) : 'Sin seleccionar'}</b><button class="nav-campaign-change" data-act="campaign-picker" aria-label="${campaign ? 'Cambiar campaña' : 'Seleccionar campaña'}" title="${campaign ? 'Cambiar campaña' : 'Seleccionar campaña'}">${icon('edit')}</button></div><div class="nav-tree">${items}</div></div>`; } return `<button class="nav-label ${collapsed ? 'collapsed' : ''}" data-act="toggle-nav-group" data-group="${esc(g)}" aria-expanded="${!collapsed}"><span>${esc(g)}</span>${icon('chev')}</button><div class="nav-group-items" ${collapsed ? 'hidden' : ''}>${items}</div>`; }).join('')}</div>
         </aside>
       <div class="main"><header class="topbar">
           <button class="btn ghost icon menu-toggle" data-act="side">${icon('menu')}</button>
@@ -620,6 +621,7 @@
     logout: () => { S.user = null; S.menu = false; saveSession(null); location.hash = ''; render(); },
     menu: () => { S.menu = !S.menu; render(); },
     'campaign-picker': () => { const { page, a, b } = route(); if (page !== 'seleccionar-campana') S.campaignReturnTo = [page, a, b].filter(Boolean).join('/') || 'inicio'; if (!S.campaignSelectionRequired) { S.campaign = null; S.f.campaign = null; S.campaignSelectionRequired = true; } go('seleccionar-campana'); },
+    'toggle-nav-group': d => { S.navCollapsed[d.group] = !S.navCollapsed[d.group]; try { localStorage.setItem('bs-nav-groups', JSON.stringify(S.navCollapsed)); } catch {} render(); },
     'select-campaign': d => { const campaign = byId(DB.campaigns, Number(d.id)); if (!campaign) return; S.campaign = campaign.id; S.f.campaign = campaign.id; S.campaignSelectionRequired = false; const target = S.campaignReturnTo || 'inicio'; S.campaignReturnTo = null; go(target.replace(/^campanas\/[^/]+/, `campanas/${campaign.id}`)); toast(`Campaña <b>${esc(campaign.name)}</b> seleccionada`); },
     theme: () => { S.theme = S.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = S.theme; try { localStorage.setItem('bs-theme', S.theme); } catch {} render(); },
     collapse: () => { S.collapsed = !S.collapsed; try { localStorage.setItem('bs-side', S.collapsed ? '1' : ''); } catch {} render(); },
