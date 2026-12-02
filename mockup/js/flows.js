@@ -44,7 +44,12 @@ window.Flows = (() => {
         <div class="flow-phase ${steps.length ? '' : 'dim'}"><div class="flow-head"><span class="flow-n">${i + 1}</span>${icon(p.i)}<b>${p.t}</b></div>
           ${steps.map(([r, t, d, to]) => `<button class="flow-step" data-act="go" data-to="${to}"><span class="small" style="color:${C[r]};font-weight:600">${R[r]}</span><b>${esc(t)}</b><span class="small muted">${esc(d)}</span></button>`).join('') || '<div class="small faint" style="padding:8px">Este rol no participa en esta fase</div>'}
         </div>`; }).join('')}</div>
-      ${admin ? '' : `<div class="small muted" style="margin-top:12px">${icon('lock')} Las fases en gris corresponden a otros roles.</div>`}`;
+      ${admin ? '' : `<div class="small muted" style="margin-top:12px">${icon('lock')} Las fases en gris corresponden a otros roles.</div>`}
+      <div class="card card-pad" style="margin-top:20px;${admin ? '' : 'display:none'}"><h2 style="margin-bottom:10px">Reglas que vienen de Bancosol</h2><div class="grid g-2 small muted">
+        <div>• Solo Administración crea colaboradores y los valida.</div><div>• Un colaborador puede tener varios coordinadores.</div>
+        <div>• Jerarquía: decisor → responsable colaborador → responsables de tienda.</div><div>• Los voluntarios entran siempre por un colaborador; Bancosol es colaborador de los independientes y solo tiene los datos de estos.</div><div>• De las entidades, Bancosol solo conoce sus grupos: identificador y número de personas.</div>
+        <div>• Si la entidad no gestiona voluntarios en la app, solo se asocia la entidad a la tienda.</div><div>• Las asignaciones no necesitan confirmación.</div>
+        <div>• Las campañas finalizadas se pueden consultar en modo de solo lectura; los cambios solo están disponibles en campañas activas o planificadas.</div><div>• Horario: cada tienda hereda el de su cadena y puede tener uno propio y excepciones por fecha. Pendiente de definir con Bancosol: estadísticas.</div></div></div>`;
   }
   return { view };
 })();
