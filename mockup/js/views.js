@@ -19,7 +19,7 @@ window.Views = (() => {
   const globalId = v => 'V-' + String(v.id).padStart(5, '0');
   const changeRequestTabs = here => {
     const category = here.split('/').pop() || 'todos';
-    return `<div class="tabs" style="margin-bottom:20px">${[['todos', 'Todos'], ['tiendas', 'Tiendas'], ['colaboradores', 'Colaboradores'], ['cadenas', 'Cadenas']].map(([key, label]) => `<button class="tab ${category === key ? 'active' : ''}" data-act="go" data-to="solicitudes-cambio/${key}">${label}</button>`).join('')}</div>`;
+    return `<div class="toolbar" style="margin-bottom:16px;border:0"><div class="seg">${[['todos', 'Todos'], ['tiendas', 'Tiendas'], ['colaboradores', 'Colaboradores'], ['cadenas', 'Cadenas']].map(([key, label]) => `<button class="${category === key ? 'active' : ''}" data-act="go" data-to="solicitudes-cambio/${key}">${label}</button>`).join('')}</div></div>`;
   };
   const catalogHead = (title, sub, actions = '', show = !isRole('admin')) => show
     ? pageHead(title, sub, actions)
