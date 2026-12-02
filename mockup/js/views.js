@@ -20,7 +20,7 @@ window.Views = (() => {
   /* Pestañas del catálogo (solo Administración): toda la base de datos en una única entrada de la barra lateral */
   const CAT_TABS = [['tiendas', 'Tiendas'], ['colaboradores', 'Colaboradores'], ['voluntarios', 'Voluntarios'], ['catalogos/zonas', 'Zonas'], ['catalogos/localidades', 'Localidades'], ['catalogos/cadenas', 'Cadenas'], ['catalogos/tipos', 'Tipos de campaña'], ['catalogos/incidencias', 'Tipos de incidencia']];
   const catalogTabs = here => { const cur = here === 'catalogos' ? 'catalogos/zonas' : CAT_TABS.find(([k]) => here === k || here.startsWith(k + '/'))?.[0];
-    return `<div class="eyebrow" style="margin-bottom:6px">Catálogo</div><div class="tabs" style="margin-bottom:20px">${CAT_TABS.map(([k, l]) => `<button class="tab ${cur === k ? 'active' : ''}" data-act="go" data-to="${k}">${l}</button>`).join('')}</div>`; };
+    return `<div class="tabs" style="margin-bottom:20px">${CAT_TABS.map(([k, l]) => `<button class="tab ${cur === k ? 'active' : ''}" data-act="go" data-to="${k}">${l}</button>`).join('')}</div>`; };
   const anonV = v => isRole('admin', 'coord') && !v.shared;
   const vName = v => anonV(v) ? `Voluntario ${globalId(v)}` : v.name;
   const volShifts = v => DB.shifts.filter(s => s.assignments.some(a => (a.kind === 'vol' && a.vol === v.id) || (a.kind === 'group' && byId(DB.groups, a.group)?.members.includes(v.id))));
@@ -99,12 +99,9 @@ window.Views = (() => {
   const ago = date => { const n = Math.round((new Date('2026-11-12') - new Date(date)) / 864e5); return n <= 0 ? 'desde hoy' : `desde hace ${n} ${n === 1 ? 'día' : 'días'}`; };
   const openReports = shifts => { const ids = new Set(shifts.map(s => s.id)); return DB.reports.filter(r => ids.has(r.shift) && !r.solved_by); };
   const iconBox = (i, color = 'var(--brand)', bg = 'var(--brand-50)') => `<span style="width:36px;height:36px;border-radius:9px;background:${bg};color:${color};display:grid;place-items:center;flex:none">${icon(i)}</span>`;
-  const todo = (i, title, text, act) => `<div class="list-item">${iconBox(i)}<div style="flex:1"><b>${title}</b><div class="small muted">${text}</div></div>${act}</div>`;
-  const back = (to, label) => `<div class="row" style="margin-bottom:16px">${btn(label, { kind: 'ghost', size: 'sm', icon: 'back', act: 'go', data: `data-to="${to}"` })}</div>`;
+  const todo = (title, text, act, tone = 'warn') => `<div class="list-item todo-row"><span class="dot" style="background:var(--${tone})"></span><div class="todo-text"><b>${title}</b>${text ? `<span class="small muted"> · ${text}</span>` : ''}</div>${act}</div>`;
   const detailHead = (ic, title, sub, actions = '', tag = '') => `<div class="row wrap" style="margin-bottom:24px;gap:16px">${iconBox(ic)}<div style="flex:1"><div class="row"><h1>${title}</h1>${tag}</div><div class="muted" style="margin-top:4px">${sub}</div></div>${actions}</div>`;
   const shiftRow = (s, extra = '') => `<div class="list-item"><div style="flex:1;min-width:0"><b>${R.store(s.store)}</b><div class="small muted">${R.shift(s)} · ${s.assignments.map(asg).join(', ') || 'Sin asignar'}</div></div>${badge(coverage(s), covTone(s))}${extra}</div>`;
-  const visibleActivity = S => S.user.role === 'admin' ? DB.activity : DB.activity.filter(a => Object.entries(a.refs || {}).some(([k, id]) => ({ store: 'stores', collab: 'collabs', group: 'groups' })[k] && inScope(({ store: 'stores', collab: 'collabs', group: 'groups' })[k], id)));
-  const feed = S => { const items = visibleActivity(S); return `<div class="card"><div class="card-head"><h2>Actividad reciente</h2><span class="small muted">de tu ámbito</span></div>${items.length ? items.slice(0, 6).map(a => `<div class="list-item" style="align-items:flex-start">${avatar(user(a.who)?.name, 'sm')}<div><div class="small">${R.user(a.who)} ${activityText(a)}</div><div class="small faint">${esc(a.when)}</div></div></div>`).join('') : empty('Sin actividad', 'No hay cambios recientes en tu ámbito.')}</div>`; };
 
   /* ---------- Inicio ---------- */
   function inicio(S) {
@@ -112,66 +109,72 @@ window.Views = (() => {
     const sh = scope.shifts(S, c.id), st = stats(sh);
     const today = S.today || '2026-11-12', isCampaignDay = c.days.includes(today);
     const days = Math.max(0, Math.ceil((new Date(c.days[0]) - new Date(today)) / 864e5));
-    const dayToggle = btn(isCampaignDay ? 'Volver a preparación (demo)' : 'Simular día de campaña (demo)', { kind: 'ghost', size: 'sm', icon: 'clock', act: 'sim-day', data: `data-day="${isCampaignDay ? '' : c.days[0]}"` });
-    const todayShifts = sh.filter(s => s.date === today), openToday = openReports(todayShifts);
-    const campaignDay = isCampaignDay ? `<div class="card" style="margin-bottom:20px;border-color:var(--brand)"><div class="card-head"><div><h2>Hoy es día de campaña</h2><div class="small muted">${fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long' })} · ${todayShifts.length} turnos en tu ámbito · ${openToday.length} incidencias abiertas</div></div>${btn('Ver turnos de hoy', { size: 'sm', act: 'go', data: 'data-to="turnos"' })}</div>
-      ${['Mañana', 'Tarde'].map(slot => { const list = todayShifts.filter(s => s.slot === slot); return list.length ? `<div class="card-pad small muted" style="padding-bottom:0"><b>${slot}</b> · ${list.filter(s => coverage(s) === 'Cubierto').length}/${list.length} cubiertos</div>${list.filter(s => coverage(s) !== 'Cubierto').slice(0, 4).map(s => shiftRow(s)).join('')}` : ''; }).join('')}
-      ${openToday.map(r => todo('alert', esc(byId(DB.reportTypes, r.type)?.name || 'Incidencia'), esc(r.description), btn('Ver', { size: 'sm', act: 'go', data: 'data-to="incidencias"' }))).join('')}</div>` : '';
-    const scopeText = { admin: 'toda la provincia', coord: zonesOf(u.id).map(R.zone).join(', ') || 'sin zonas asignadas', rcol: R.collab(u.collab), rtienda: scope.groups(S).map(g => R.group(g.id)).join(', ') }[u.role];
-    const hero = `<div class="hero" style="margin-bottom:20px"><div class="row wrap" style="position:relative;z-index:1;align-items:flex-start">
-        <div style="flex:1;min-width:260px"><span class="badge plain" style="background:rgba(255,255,255,.2);color:#fff">${esc(c.code)} · ${isCampaignDay ? 'voluntariado presencial hoy' : `voluntariado presencial en ${days} días`}</span>
-          <h1 style="margin:12px 0 6px;font-size:28px">${esc(c.name)}</h1>
-          <div class="muted">Semana del ${fmtDate(c.start, { day: 'numeric' })} al ${fmtDate(c.end, { day: 'numeric', month: 'long' })} · Presencial ${c.days.map(d => fmtDate(d, { weekday: 'long', day: 'numeric' })).join(' y ')}</div>
-          <div class="small muted hero-links" style="margin-top:4px">Tu ámbito: ${scopeText}</div></div>
-        <div class="row">${dayToggle}${btn('Ir a turnos', { icon: 'clock', act: 'go', data: 'data-to="turnos"' })}</div></div>
-        <div style="position:relative;z-index:1;margin-top:20px;max-width:560px"><div class="row" style="margin-bottom:8px"><b>Cobertura de turnos</b><span class="spacer"></span><b>${st.pct}%</b></div>${progress(st.pct)}
-          <div class="small muted" style="margin-top:6px">${st.f} de ${st.cap} plazas cubiertas en ${sh.length} turnos</div></div></div>`;
-    const urgentList = sh.filter(s => coverage(s) !== 'Cubierto').sort((a, b) => filled(a) - filled(b)).slice(0, 5);
-    const urgent = `<div class="card"><div class="card-head"><div><h2>Turnos que necesitan personas</h2><div class="small muted">De menor a mayor cobertura</div></div>${btn('Ver todos', { kind: 'ghost', size: 'sm', act: 'go', data: 'data-to="turnos"' })}</div>
-      ${urgentList.length ? urgentList.map(s => `<div class="list-item"><div style="flex:1;min-width:0"><b>${R.store(s.store)}</b> <span class="small faint">${esc(storeSub(byId(DB.stores, s.store)))}</span><div class="small muted">${R.shift(s)} · ${R.zone(byId(DB.stores, s.store).zone)}</div></div>
-        <div style="width:120px">${progress(filled(s) / s.capacity * 100, covTone(s))}<div class="small faint" style="margin-top:4px">${filled(s)}/${s.capacity} personas</div></div>${can(S, 'shifts.assign') ? btn('Asignar', { size: 'sm', icon: 'plus', act: 'assign', data: `data-id="${s.id}"` }) : ''}</div>`).join('') : empty('Todo cubierto', 'No hay turnos pendientes en tu ámbito.')}</div>`;
+    const todayLabel = fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long' });
+    const hero = `<div class="hero hero-compact" style="margin-bottom:20px"><div class="row wrap" style="position:relative;z-index:1;align-items:center">
+        <div style="flex:1;min-width:240px"><span class="badge plain" style="background:rgba(255,255,255,.2);color:#fff">${esc(c.code)} · ${isCampaignDay ? 'hoy es día de campaña' : `en ${days} días`}</span>
+          <h2 style="margin:8px 0 4px;font-size:22px">${esc(c.name)}</h2>
+          <div class="small muted">Presencial ${c.days.map(d => fmtDate(d, { weekday: 'long', day: 'numeric' })).join(' y ')}</div></div>
+        <div style="min-width:220px;flex:0 1 280px"><div class="row small" style="margin-bottom:6px"><span>Cobertura de turnos</span><span class="spacer"></span><b>${st.pct}%</b></div>${progress(st.pct)}
+          <div class="small muted" style="margin-top:5px">${st.f}/${st.cap} plazas · ${sh.length} turnos</div></div>
+        ${btn('Abrir campaña', { icon: 'flag', act: 'go', data: 'data-to="campana-actual"' })}</div></div>`;
 
-    const pendingCard = items => `<div class="card" style="margin-bottom:20px"><div class="card-head"><h2>Pendiente de tu acción</h2></div>${items.filter(Boolean).join('') || empty('Nada pendiente', 'Todo al día en tu ámbito.')}</div>`;
-    const uncoveredTodo = st.uncovered ? todo('clock', `${st.uncovered} turnos sin cubrir`, 'Asigna grupos o voluntarios a los turnos que aún necesitan personas.', btn('Asignar', { size: 'sm', act: 'go', data: 'data-to="turnos"' })) : '';
-    const reportsTodo = openReports(sh).length ? todo('alert', `${openReports(sh).length} incidencias abiertas`, 'Revisa y resuelve las incidencias de tu ámbito.', btn('Ver', { size: 'sm', act: 'go', data: 'data-to="incidencias"' })) : '';
+    const pendingCard = items => {
+      const valid = items.filter(Boolean);
+      return `<div class="card" style="margin-bottom:20px"><div class="card-head"><h2>Pendiente de tu acción</h2>${valid.length ? badge(`${valid.length} ${valid.length === 1 ? 'tarea' : 'tareas'}`, 'warn') : badge('Al día', 'ok')}</div>${valid.length ? valid.join('') : empty('Nada pendiente', 'Todo al día en tu ámbito.')}</div>`;
+    };
+    const uncoveredTodo = st.uncovered ? todo(`${st.uncovered} turnos sin cubrir`, 'Faltan personas asignadas', btn('Asignar', { kind: 'ghost', size: 'sm', act: 'go', data: 'data-to="turnos"' }), 'danger') : '';
+    const reportsTodo = openReports(sh).length ? todo(`${openReports(sh).length} incidencias abiertas`, 'Pendientes de resolver', btn('Ver', { kind: 'ghost', size: 'sm', act: 'go', data: 'data-to="incidencias"' }), 'danger') : '';
     if (u.role === 'admin') {
       const pend = DB.collabs.filter(x => x.status !== 'Validado'), pendStores = DB.stores.filter(s => !s.archived && part(c, s.id) === 'Pendiente').length, reqs = pendingRequests();
       const noList = DB.chains.filter(ch => !c.sources.some(s => s.chain === ch.id)), purge = DB.volunteers.filter(toPurge).length;
       const noZone = DB.stores.filter(s => !s.zone).length, noCoord = DB.zones.filter(z => !coordsOfZone(z.id).length);
-      return `${pageHead(`Hola, ${first}`, 'Esto es lo que necesita tu atención en la campaña.', btn('Importar tiendas', { icon: 'upload', act: 'go', data: 'data-to="importar"' }) + btn('Nueva campaña', { kind: 'primary', icon: 'plus', act: 'new-campaign' }), fmtDate('2026-11-12', { weekday: 'long', day: 'numeric', month: 'long' }))}
-        ${campaignDay}<div class="card" style="margin-bottom:20px"><div class="card-head"><h2>Pendiente de tu acción</h2></div>
-          ${pend.map(x => todo('building', `Validar a ${R.collab(x.id)}`, 'Nuevo colaborador: revisa sus datos y asígnale un coordinador.', btn('Revisar', { size: 'sm', act: 'go', data: `data-to="colaboradores/${x.id}"` }))).join('')}
-          ${noCoord.length ? todo('map', `${noCoord.length} zonas sin coordinador en ${esc(c.code)}`, noCoord.map(z => R.zone(z.id)).join(', '), btn('Asignar', { size: 'sm', act: 'go', data: `data-to="campanas/${c.id}/coordinacion"` })) : ''}
-          ${noZone ? todo('map', `${noZone} tiendas sin zona`, 'Asígnales zona para que un coordinador las vea.', btn('Asignar', { size: 'sm', act: 'go-filter', data: 'data-to="tiendas" data-k="zone" data-v="none"' })) : ''}
-          ${noList.length ? todo('file', `Faltan listados de ${noList.length} cadenas`, noList.map(x => R.chain(x.id)).join(', ') + ': impórtalos o confirma las tiendas a mano.', btn('Importar', { size: 'sm', act: 'go', data: 'data-to="importar"' })) : ''}
-          ${DB.collabRequests.filter(r => r.status === 'Pendiente').map(r => todo('building', `Cambio propuesto en ${R.collab(r.collab)}`, 'El responsable propone actualizar los datos de su entidad.', btn('Revisar', { size: 'sm', act: 'go', data: `data-to="colaboradores/${r.collab}"` }))).join('')}
-          ${DB.catalogRequests.filter(r => r.status === 'Pendiente').length ? todo('list', `${DB.catalogRequests.filter(r => r.status === 'Pendiente').length} peticiones de localidad o zona`, 'Coordinación pide altas en los catálogos.', btn('Revisar', { size: 'sm', act: 'go', data: 'data-to="catalogos/solicitudes"' })) : ''}
-          ${reqs.length ? todo('edit', `${reqs.length} solicitudes de cambio en tiendas`, 'Coordinación propone cambios de datos: revísalos y acéptalos o recházalos.', btn('Revisar', { size: 'sm', act: 'go', data: 'data-to="tiendas/solicitudes"' })) : ''}
-          ${pendStores ? todo('store', `${pendStores} tiendas con participación pendiente`, 'Son de cadenas sin listado: confirma si participan.', btn('Revisar', { size: 'sm', act: 'go', data: `data-to="campanas/${activeCampaign().id}/tiendas"` })) : ''}
-          ${purge ? todo('users', `${purge} voluntarios propuestos para baja`, `Llevan ${DB.settings.inactiveCampaigns} o más campañas sin participar.`, btn('Revisar', { size: 'sm', act: 'purge' })) : ''}
-          </div>
+      const collabReqs = DB.collabRequests.filter(r => r.status === 'Pendiente');
+      const catReqs = DB.catalogRequests.filter(r => r.status === 'Pendiente').length;
+      const items = [
+        ...pend.map(x => todo(`Validar a ${R.collab(x.id)}`, 'Nuevo colaborador', btn('Revisar', { kind: 'ghost', size: 'sm', act: 'go', data: `data-to="colaboradores/${x.id}"` }))),
+        noCoord.length ? todo(`${noCoord.length} ${noCoord.length === 1 ? 'zona' : 'zonas'} sin coordinador`, noCoord.map(z => R.zone(z.id)).join(', '), btn('Asignar', { kind: 'ghost', size: 'sm', act: 'go', data: `data-to="campanas/${c.id}/coordinacion"` })) : '',
+        noZone ? todo(`${noZone} ${noZone === 1 ? 'tienda' : 'tiendas'} sin zona`, 'Asignar para coordinación', btn('Asignar', { kind: 'ghost', size: 'sm', act: 'go-filter', data: 'data-to="tiendas" data-k="zone" data-v="none"' })) : '',
+        noList.length ? todo(`Faltan listados de ${noList.length} cadenas`, noList.map(x => R.chain(x.id)).join(', '), btn('Importar', { kind: 'ghost', size: 'sm', act: 'go', data: 'data-to="importar"' })) : '',
+        ...collabReqs.map(r => todo(`Cambio propuesto en ${R.collab(r.collab)}`, 'Datos de entidad', btn('Revisar', { kind: 'ghost', size: 'sm', act: 'go', data: `data-to="colaboradores/${r.collab}"` }))),
+        catReqs ? todo(`${catReqs} peticiones de catálogo`, 'Localidades o zonas', btn('Revisar', { kind: 'ghost', size: 'sm', act: 'go', data: 'data-to="catalogos/solicitudes"' })) : '',
+        reqs.length ? todo(`${reqs.length} solicitudes de cambio en tiendas`, 'Propuestas por coordinación', btn('Revisar', { kind: 'ghost', size: 'sm', act: 'go', data: 'data-to="tiendas/solicitudes"' })) : '',
+        pendStores ? todo(`${pendStores} ${pendStores === 1 ? 'tienda' : 'tiendas'} con participación pendiente`, 'Confirmar en la campaña', btn('Revisar', { kind: 'ghost', size: 'sm', act: 'go', data: `data-to="campanas/${activeCampaign().id}/tiendas"` })) : '',
+        purge ? todo(`${purge} voluntarios propuestos para baja`, `${DB.settings.inactiveCampaigns}+ campañas sin participar`, btn('Revisar', { kind: 'ghost', size: 'sm', act: 'purge' })) : '',
+      ];
+      return `${pageHead(`Hola, ${first}`, todayLabel, btn('Nueva campaña', { kind: 'primary', icon: 'plus', act: 'new-campaign' }))}
+        ${pendingCard(items)}
         ${hero}
-        <div class="grid g-4" style="margin-bottom:20px">${kpi('Tiendas que participan', DB.stores.filter(s => !s.archived && part(c, s.id) === 'Participa').length, 'store', `${pendStores} pendientes`)}${kpi('Turnos sin cubrir', st.uncovered, 'alert', `de ${sh.length} turnos`)}${kpi('Colaboradores', DB.collabs.length, 'building', `${pend.length} pendientes de validar`)}${kpi('Incidencias abiertas', openReports(sh).length, 'bell', 'en la campaña')}</div>
-        <div class="grid g-main">${urgent}${feed(S)}</div>`;
+        <div class="grid g-4">${kpi('Tiendas que participan', DB.stores.filter(s => !s.archived && part(c, s.id) === 'Participa').length, 'store', `${pendStores} pendientes`)}${kpi('Turnos sin cubrir', st.uncovered, 'alert', `de ${sh.length} turnos`)}${kpi('Colaboradores', DB.collabs.length, 'building', `${pend.length} por validar`)}${kpi('Incidencias abiertas', openReports(sh).length, 'bell', 'en la campaña')}</div>`;
     }
     if (u.role === 'coord') {
-      return `${pageHead(`Hola, ${first}`, 'Tus zonas, tus colaboradores y los turnos que quedan por cubrir.', btn('Asignar turnos', { kind: 'primary', icon: 'clock', act: 'go', data: 'data-to="turnos"' }))}
-        ${campaignDay}${pendingCard([uncoveredTodo, reportsTodo, ...scope.collabs(S).filter(x => collabPart(x)?.status === 'Pendiente').map(x => todo('phone', `Llamar a ${R.collab(x.id)}`, `Confirma si participa en ${esc(c.code)}.`, btn('Ver', { size: 'sm', act: 'go', data: `data-to="colaboradores/${x.id}"` }))), ...scope.collabs(S).filter(x => x.status !== 'Validado').map(x => todo('building', `${R.collab(x.id)} pendiente de validar`, 'Administración debe validarlo antes de asignarle turnos.', ''))])}
-        ${hero}<div class="grid g-main"><div class="stack">${urgent}${feed(S)}</div>
-        <div class="card"><div class="card-head"><h2>Tus colaboradores</h2><span class="small muted">a quién llamar</span></div>${scope.collabs(S).map(x => { const p = mainContact(x.id); return `<div class="list-item">${avatar(x.name, 'sm')}<div style="flex:1"><b class="small">${R.collab(x.id)}</b><div class="small muted">${esc(p?.name || '—')} · ${icon('phone')} ${esc(p?.phone || '')}</div></div>${badge(x.status, x.status === 'Validado' ? 'ok' : 'warn')}</div>`; }).join('')}</div></div>`;
+      const items = [
+        uncoveredTodo,
+        reportsTodo,
+        ...scope.collabs(S).filter(x => collabPart(x)?.status === 'Pendiente').map(x => todo(`Llamar a ${R.collab(x.id)}`, `Confirmar en ${esc(c.code)}`, btn('Ver', { kind: 'ghost', size: 'sm', act: 'go', data: `data-to="colaboradores/${x.id}"` }))),
+        ...scope.collabs(S).filter(x => x.status !== 'Validado').map(x => todo(`${R.collab(x.id)} pendiente de validar`, 'Pendiente de Administración', '')),
+      ];
+      return `${pageHead(`Hola, ${first}`, todayLabel, btn('Asignar turnos', { kind: 'primary', icon: 'clock', act: 'go', data: 'data-to="turnos"' }))}
+        ${pendingCard(items)}
+        ${hero}
+        <div class="card"><div class="card-head"><h2>Tus colaboradores</h2><span class="small muted">${scope.collabs(S).length} asignados</span></div>${scope.collabs(S).map(x => { const p = mainContact(x.id); return `<div class="list-item">${avatar(x.name, 'sm')}<div style="flex:1"><b class="small">${R.collab(x.id)}</b><div class="small muted">${esc(p?.name || '—')} · ${icon('phone')} ${esc(p?.phone || '')}</div></div>${badge(x.status, x.status === 'Validado' ? 'ok' : 'warn')}</div>`; }).join('')}</div>`;
     }
     if (u.role === 'rcol') {
       const col = byId(DB.collabs, u.collab), vols = scope.volunteers(S);
-      return `${pageHead(`Hola, ${first}`, `Gestionas los voluntarios y grupos de ${R.collab(col.id)}.`, btn('Nuevo grupo', { icon: 'plus', act: 'group-form' }) + btn('Asignar turnos', { kind: 'primary', icon: 'clock', act: 'go', data: 'data-to="turnos"' }))}
-        ${campaignDay}${pendingCard([...DB.shifts.filter(s => s.campaign === c.id).flatMap(s => s.assignments.map((a, i) => ({ s, a, i }))).filter(({ a }) => a.kind === 'group' && a.people && !a.members && byId(DB.groups, a.group)?.collab === col.id).map(({ s, a, i }) => todo('users', `Elige quién va de ${R.group(a.group)}`, `${a.people} de ${gsize(byId(DB.groups, a.group))} personas · ${R.shift(s)}`, btn('Elegir', { size: 'sm', kind: 'primary', act: 'nominate', data: `data-id="${s.id}" data-i="${i}"` }))), uncoveredTodo, reportsTodo, vols.filter(toPurge).length ? todo('users', `${vols.filter(toPurge).length} voluntarios propuestos para baja`, `Llevan ${DB.settings.inactiveCampaigns} o más campañas sin participar.`, btn('Revisar', { size: 'sm', act: 'go', data: 'data-to="voluntarios"' })) : ''])}
-        ${hero}<div class="grid g-4" style="margin-bottom:20px">${kpi('Tiendas asignadas', col.stores.length, 'store', col.stores.map(R.store).join(', '))}${kpi('Grupos', DB.groups.filter(g => g.collab === col.id).length, 'users', DB.groups.filter(g => g.collab === col.id).map(g => R.group(g.id)).join(', '))}${kpi('Voluntarios', vols.length, 'heart', `${vols.filter(toPurge).length} sin participar hace tiempo`)}${kpi('Turnos sin cubrir', st.uncovered, 'alert', `de ${sh.length}`)}</div>
-        <div class="card" style="margin-bottom:20px"><div class="card-head"><div><h2>Tus tiendas en ${esc(c.code)}</h2><div class="small muted">${st.uncovered ? `Te quedan ${st.uncovered} turnos sin cubrir` : 'Todos tus turnos están cubiertos'}</div></div></div>
-          ${col.stores.length ? col.stores.map(id => { const ts = sh.filter(s => s.store === id), k = stats(ts), un = ts.filter(s => coverage(s) !== 'Cubierto').length; return `<div class="list-item"><div style="flex:1;min-width:0"><b>${R.store(id)}</b><div class="small muted">${ts.length} turnos · ${un ? `<span style="color:var(--danger)">${un} sin cubrir</span>` : 'todo cubierto'}</div></div><div style="width:140px">${progress(k.pct, k.pct >= 100 ? 'ok' : k.pct < 40 ? 'danger' : 'warn')}</div>${btn(un ? 'Asignar' : 'Ver', { size: 'sm', kind: un ? 'primary' : '', icon: 'clock', act: 'open-store-cal', data: `data-id="${id}"` })}</div>`; }).join('') : empty('Sin tiendas', 'Coordinación aún no te ha asignado tiendas en esta campaña.')}</div>
-        <div class="grid g-main">${urgent}${feed(S)}</div>`;
+      const items = [
+        ...DB.shifts.filter(s => s.campaign === c.id).flatMap(s => s.assignments.map((a, i) => ({ s, a, i }))).filter(({ a }) => a.kind === 'group' && a.people && !a.members && byId(DB.groups, a.group)?.collab === col.id).map(({ s, a, i }) => todo(`Elegir quién va de ${R.group(a.group)}`, `${a.people} de ${gsize(byId(DB.groups, a.group))} pers. · ${R.shift(s)}`, btn('Elegir', { size: 'sm', kind: 'primary', act: 'nominate', data: `data-id="${s.id}" data-i="${i}"` }))),
+        uncoveredTodo,
+        reportsTodo,
+        vols.filter(toPurge).length ? todo(`${vols.filter(toPurge).length} voluntarios propuestos para baja`, `${DB.settings.inactiveCampaigns}+ campañas sin participar`, btn('Revisar', { kind: 'ghost', size: 'sm', act: 'go', data: 'data-to="voluntarios"' })) : '',
+      ];
+      return `${pageHead(`Hola, ${first}`, `${R.collab(col.id)} · ${todayLabel}`, btn('Nuevo grupo', { icon: 'plus', act: 'group-form' }) + btn('Asignar turnos', { kind: 'primary', icon: 'clock', act: 'go', data: 'data-to="turnos"' }))}
+        ${pendingCard(items)}
+        ${hero}
+        <div class="card"><div class="card-head"><h2>Tus tiendas en ${esc(c.code)}</h2><span class="small muted">${st.uncovered ? `${st.uncovered} turnos sin cubrir` : 'Todo cubierto'}</span></div>
+          ${col.stores.length ? col.stores.map(id => { const ts = sh.filter(s => s.store === id), k = stats(ts), un = ts.filter(s => coverage(s) !== 'Cubierto').length; return `<div class="list-item"><div style="flex:1;min-width:0"><b>${R.store(id)}</b><div class="small muted">${ts.length} turnos · ${un ? `<span style="color:var(--danger)">${un} sin cubrir</span>` : 'todo cubierto'}</div></div><div style="width:140px">${progress(k.pct, k.pct >= 100 ? 'ok' : k.pct < 40 ? 'danger' : 'warn')}</div>${btn(un ? 'Asignar' : 'Ver', { size: 'sm', kind: un ? 'primary' : 'ghost', icon: 'clock', act: 'open-store-cal', data: `data-id="${id}"` })}</div>`; }).join('') : empty('Sin tiendas', 'Coordinación aún no te ha asignado tiendas en esta campaña.')}</div>`;
     }
     const leaderGroups = scope.groups(S), mine = sh.slice().sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)), next = mine.find(s => s.date >= today) || mine[0];
     const g = leaderGroups.find(group => next?.assignments.some(assignment => assignment.kind === 'group' && assignment.group === group.id)) || leaderGroups[0];
-    if (!g) return `${pageHead(`Hola, ${first}`, 'Tus grupos y turnos.', '')}<div class="card">${empty('Sin grupos', 'Todavía no tienes grupos asignados.')}</div>`;
+    if (!g) return `${pageHead(`Hola, ${first}`, todayLabel, '')}<div class="card">${empty('Sin grupos', 'Todavía no tienes grupos asignados.')}</div>`;
     const col = byId(DB.collabs, g.collab);
     const rcolU = DB.users.find(x => x.role === 'rcol' && x.collab === col.id), coordU = user(coordsOfZone(byId(DB.stores, next?.store)?.zone, c.id)[0] || col.coords?.[0]);
     const contact = (p, role) => p ? `<div class="list-item">${avatar(p.name)}<div style="flex:1"><b class="small">${esc(p.name)}</b><div class="small muted">${role}</div></div>${p.phone ? `<a class="btn sm" href="tel:${esc(p.phone)}">${icon('phone')} Llamar</a>` : ''}</div>` : '';
@@ -183,15 +186,66 @@ window.Views = (() => {
         <div class="row small muted" style="margin-bottom:12px">${icon('pin')} ${esc(addr)} · <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}" target="_blank" rel="noopener">Cómo llegar</a></div>
         <div class="small" style="margin-bottom:14px">${icon('users')} Van: ${going(next)}</div>
         ${btn('Registrar incidencia', { kind: 'primary', icon: 'alert', act: 'incident', data: `data-id="${next.id}"` })}</div>`; })() : `<div class="card" style="margin-bottom:20px">${empty('Sin turnos', 'Tu responsable aún no ha asignado turnos al grupo.')}</div>`;
-    return `${pageHead(`Hola, ${first}`, `Líder de ${leaderGroups.map(group => R.group(group.id)).join(', ')} · ${esc(col.name)}`, '')}
+    return `${pageHead(`Hola, ${first}`, `${leaderGroups.map(group => R.group(group.id)).join(', ')} · ${esc(col.name)}`, '')}
       ${nextCard}<div class="grid g-main"><div class="stack">${mine.length > 1 ? `<div class="card"><div class="card-head"><h2>Otros turnos del grupo</h2></div>${mine.filter(s => s !== next).map(s => shiftRow(s, btn('Incidencia', { size: 'sm', icon: 'alert', act: 'incident', data: `data-id="${s.id}"` }))).join('')}</div>` : ''}
         <div class="card"><div class="card-head"><h2>Tu grupo</h2>${badge(gsize(g) + ' personas', 'plain')}</div>${g.members.map(id => { const v = byId(DB.volunteers, id); return `<div class="list-item">${avatar(v.name, 'sm')}<div style="flex:1"><b class="small">${esc(v.name)}</b><div class="small muted">${esc(v.phone)}</div></div>${id === g.leader ? badge('Líder', 'brand') : ''}</div>`; }).join('')}</div></div>
-        <div class="card"><div class="card-head"><h2>A quién llamar</h2></div>${contact(rcolU, `Tu responsable · ${esc(col.name)}`)}${contact(coordU, 'Coordinación de la zona')}<div class="card-pad small muted">Si falta alguien o hay problemas (petos, material…), registra una incidencia.</div></div></div>`;
+        <div class="card"><div class="card-head"><h2>A quién llamar</h2></div>${contact(rcolU, `Tu responsable · ${esc(col.name)}`)}${contact(coordU, 'Coordinación de la zona')}</div></div>`;
   }
 
   /* ---------- Campañas ---------- */
+  function campanaActual(S) {
+    const campaign = activeCampaign();
+    const shifts = scope.shifts(S, campaign.id);
+    const shiftStats = stats(shifts);
+    const openIncidents = openReports(shifts).length;
+    const visibleGroups = scope.groups(S);
+    let sections = [];
+    if (isRole('admin', 'coord')) {
+      const participatingStores = scope.stores(S).filter(store => !store.archived && part(campaign, store.id) === 'Participa').length;
+      const pendingStores = scope.stores(S).filter(store => !store.archived && part(campaign, store.id) === 'Pendiente').length;
+      const visibleZones = isRole('admin') ? DB.zones : zonesOf(S.user.id, campaign.id).map(zone).filter(Boolean);
+      const zonesWithoutCoord = visibleZones.filter(z => DB.stores.some(s => s.zone === z.id) && !coordsOfZone(z.id, campaign.id).length).length;
+      const participations = DB.collabParticipation.filter(p => p.campaign === campaign.id);
+      const pendingCalls = participations.filter(p => (p.status || 'Confirmado') === 'Pendiente').length;
+      sections = [
+        { to: `campanas/${campaign.id}/resumen`, icon: 'flag', title: 'Resumen', count: `${shiftStats.pct}% cobertura · ${shiftStats.f}/${shiftStats.cap} plazas` },
+        { to: `campanas/${campaign.id}/tiendas`, icon: 'store', title: 'Tiendas participantes', count: `${participatingStores} participan`, alert: pendingStores ? `${pendingStores} pendientes` : '' },
+        { to: `campanas/${campaign.id}/coordinacion`, icon: 'map', title: 'Coordinación', count: `${visibleZones.length} zonas`, alert: zonesWithoutCoord ? `${zonesWithoutCoord} sin coordinador` : '' },
+        { to: `campanas/${campaign.id}/colaboradores`, icon: 'building', title: 'Colaboradores', count: `${participations.length} entidades`, alert: pendingCalls ? `${pendingCalls} por llamar` : '' },
+        { to: 'turnos', icon: 'clock', title: 'Turnos', count: `${shifts.length} turnos`, alert: shiftStats.uncovered ? `${shiftStats.uncovered} sin cubrir` : '' },
+        { to: 'grupos', icon: 'users', title: 'Grupos', count: `${visibleGroups.length} grupos` },
+        { to: 'incidencias', icon: 'alert', title: 'Incidencias', count: openIncidents ? `${openIncidents} abiertas` : 'Sin incidencias abiertas', alert: openIncidents ? `${openIncidents} abiertas` : '', alertTone: 'danger' },
+      ];
+    } else if (isRole('rcol')) {
+      const collab = byId(DB.collabs, S.user.collab);
+      const volunteers = scope.volunteers(S);
+      const unreviewedGroups = visibleGroups.filter(group => group.reviewedFor !== campaign.id).length;
+      const purgeVolunteers = volunteers.filter(toPurge).length;
+      sections = [
+        { to: 'turnos', icon: 'clock', title: 'Turnos', count: `${shifts.length} turnos`, alert: shiftStats.uncovered ? `${shiftStats.uncovered} sin cubrir` : '' },
+        { to: 'grupos', icon: 'users', title: 'Grupos', count: `${visibleGroups.length} grupos`, alert: unreviewedGroups ? `${unreviewedGroups} por revisar` : '' },
+        { to: 'incidencias', icon: 'alert', title: 'Incidencias', count: openIncidents ? `${openIncidents} abiertas` : 'Sin incidencias abiertas', alert: openIncidents ? `${openIncidents} abiertas` : '', alertTone: 'danger' },
+        { to: 'entidad', icon: 'building', title: 'Mi entidad', count: esc(collab?.name || '') },
+        { to: 'voluntarios', icon: 'heart', title: 'Mis voluntarios', count: `${volunteers.length} voluntarios`, alert: purgeVolunteers ? `${purgeVolunteers} propuestos para baja` : '' },
+      ];
+    } else {
+      sections = [
+        { to: 'turnos', icon: 'clock', title: 'Turnos', count: `${shifts.length} turnos` },
+        { to: 'grupos', icon: 'users', title: 'Mis grupos', count: `${visibleGroups.length} ${visibleGroups.length === 1 ? 'grupo' : 'grupos'}` },
+        { to: 'incidencias', icon: 'alert', title: 'Incidencias', count: openIncidents ? `${openIncidents} abiertas` : 'Sin incidencias abiertas', alert: openIncidents ? `${openIncidents} abiertas` : '', alertTone: 'danger' },
+      ];
+    }
+    const subtitle = `${esc(ctype(campaign.type)?.name)} · ${esc(campaign.code)} · ${fmtDate(campaign.start, { day: 'numeric', month: 'long' })} – ${fmtDate(campaign.end, { day: 'numeric', month: 'long', year: 'numeric' })}`;
+    return `${pageHead(campaign.name, subtitle, badge(campaign.status))}
+      <div class="grid g-3">${sections.map(section => `<button type="button" class="card hover card-pad catalog-card" data-act="go" data-to="${section.to}">
+        <div class="row" style="width:100%;margin-bottom:14px">${iconBox(section.icon)}<span class="spacer"></span>${section.alert ? badge(section.alert, section.alertTone || 'warn') : ''}<span class="muted">${icon('chev')}</span></div>
+        <h2>${section.title}</h2>
+        <div class="small muted" style="margin-top:4px">${section.count}</div>
+      </button>`).join('')}</div>`;
+  }
+
   function campanas(S) {
-    return `${pageHead('Campañas', isRole('admin') ? 'Cada campaña dura una semana; el voluntariado presencial es viernes y sábado, con excepciones por cadena.' : 'Campaña actual y próximas en las que coordinas.', isRole('admin') ? btn('Nueva campaña', { kind: 'primary', icon: 'plus', act: 'new-campaign' }) : '')}
+    return `${pageHead('Campañas', '', isRole('admin') ? btn('Nueva campaña', { kind: 'primary', icon: 'plus', act: 'new-campaign' }) : '')}
       <div class="grid g-3">${DB.campaigns.filter(c => isRole('admin') || c.status !== 'Finalizada').map(c => { const sh = DB.shifts.filter(s => s.campaign === c.id), st = stats(sh); return `
         <div class="card hover card-pad" data-act="go" data-to="campanas/${c.id}">
           <div class="row" style="margin-bottom:14px">${iconBox('flag')}<span class="spacer"></span>${badge(c.status)}</div>
@@ -210,16 +264,16 @@ window.Views = (() => {
           <div class="coord-coverage"><div class="row small"><span>Cobertura de plazas</span><span class="spacer"></span><b>${zs.length ? `${k.f}/${k.cap}` : 'Sin turnos'}</b></div>${zs.length ? progress(k.pct, k.pct >= 100 ? 'ok' : k.pct < 40 ? 'danger' : 'warn') : ''}</div>
           <div class="coord-people"><div class="small muted">Coordinación</div>${coordinators.length ? coordinators.map(uid => `<div class="row coord-person"><span>${R.user(uid)}</span><span class="spacer"></span>${locked ? '' : `<button class="btn ghost icon sm" data-act="unassign-zone" data-c="${c.id}" data-z="${z.id}" data-u="${uid}" aria-label="Quitar a ${esc(user(uid)?.name || 'coordinador')} de ${esc(z.name)}" title="Quitar coordinación">${icon('x')}</button>`}</div>`).join('') : '<div class="small muted">Pendiente de asignar</div>'}
             ${locked ? '' : `<label class="coord-add-label small" for="coord-zone-${z.id}">Añadir coordinador</label><select id="coord-zone-${z.id}" class="input" data-act-change="assign-zone" data-c="${c.id}" data-z="${z.id}"><option value="">Seleccionar coordinador</option>${DB.users.filter(u => u.role === 'coord' && u.status !== 'Inactivo' && !coordinators.includes(u.id)).map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select>`}</div></article>`; }).join('');
-      return `<div class="coord-panel"><div class="coord-panel-head"><div><h2>Coordinación por zona</h2><p class="small muted">Consulta la cobertura y las personas responsables de cada zona.</p></div>${locked ? '' : `<div class="row wrap">${btn('Nueva zona', { icon: 'plus', act: 'new-zone-modal', data: `data-c="${c.id}"` })}${btn('Nueva coordinación', { kind: 'primary', icon: 'plus', act: 'new-zone-assignment', data: `data-c="${c.id}"` })}</div>`}</div>
-        <div class="coord-tools"><label class="field"><span>Buscar zona o coordinador</span><input class="input" type="search" data-filter="coordQuery" value="${esc(S.f.coordQuery || '')}" placeholder="Nombre de zona o persona"></label></div>
+      return `<div class="coord-panel"><div class="coord-panel-head"><h2>Coordinación por zona</h2>${locked ? '' : `<div class="row wrap">${btn('Nueva zona', { icon: 'plus', act: 'new-zone-modal', data: `data-c="${c.id}"` })}${btn('Nueva coordinación', { kind: 'primary', icon: 'plus', act: 'new-zone-assignment', data: `data-c="${c.id}"` })}</div>`}</div>
+        <div class="coord-tools"><div class="input-icon">${icon('search')}<input class="input" type="search" data-filter="coordQuery" value="${esc(S.f.coordQuery || '')}" placeholder="Buscar zona o coordinador…"></div></div>
         ${cards ? `<div class="coord-grid">${cards}</div>` : `<div class="card">${empty('Sin resultados', query ? 'Prueba con otro nombre.' : 'No hay zonas disponibles.')}</div>`}</div>`; };
     const collabHtml = () => { const ps = DB.collabParticipation.filter(p => p.campaign === c.id);
       const normalize = text => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es');
       const query = normalize((S.f.collabQuery || '').trim()), status = S.f.collabStatus || '';
       const visible = ps.filter(p => normalize(byId(DB.collabs, p.collab)?.name).includes(query) && (!status || (p.status || 'Confirmado') === status));
-      return `<div class="card"><div class="card-head"><div><h2>Colaboradores que participan</h2><div class="small muted">Entidades que colaboran en esta campaña y su estado de confirmación.</div></div>
+      return `<div class="card"><div class="card-head"><h2>Colaboradores que participan</h2>
         ${locked ? '' : btn('Añadir colaborador', { icon: 'plus', act: 'add-campaign-collaborator', data: `data-c="${c.id}"` })}</div>
-        <div class="toolbar collab-filters"><label class="field"><span>Buscar colaborador</span><input class="input" type="search" data-filter="collabQuery" value="${esc(S.f.collabQuery || '')}" placeholder="Nombre de la entidad"></label><label class="field"><span>Estado</span><select class="input" data-filter="collabStatus"><option value="">Todos los estados</option>${COLLAB_STATUSES.map(option => `<option value="${esc(option)}" ${status === option ? 'selected' : ''}>${esc(option)}</option>`).join('')}</select></label><span class="small muted collab-filter-count">${visible.length} de ${ps.length} colaboradores</span></div>
+        <div class="toolbar"><div class="input-icon" style="width:240px">${icon('search')}<input class="input" type="search" data-filter="collabQuery" value="${esc(S.f.collabQuery || '')}" placeholder="Buscar colaborador…"></div><select class="input" style="width:170px" data-filter="collabStatus"><option value="">Todos los estados</option>${COLLAB_STATUSES.map(option => `<option value="${esc(option)}" ${status === option ? 'selected' : ''}>${esc(option)}</option>`).join('')}</select><span class="spacer"></span><span class="small muted">${visible.length} de ${ps.length} colaboradores</span></div>
         ${table([{ label: 'Colaborador', render: p => R.collab(p.collab) }, { label: 'Localidad', render: p => R.loc(byId(DB.collabs, p.collab).locality) },
           { label: 'Estado', render: p => { const status = p.status || 'Confirmado';
             const statusBadge = badge(status, { Confirmado: 'ok', Pendiente: 'warn', 'No participa': '' }[status]);
@@ -262,10 +316,10 @@ window.Views = (() => {
       : tab === 'coordinacion' ? coordHtml() : tab === 'colaboradores' ? collabHtml()
       : c.status === 'Planificada' ? checklist + daysHtml() : c.status === 'Finalizada' ? balanceHtml(c) + kpiHtml() : kpiHtml() + `<div style="margin-top:20px">${checklist}</div>`;
     const tabs = [['resumen', c.status === 'Planificada' ? 'Preparación' : 'Resumen'], ['tiendas', `Tiendas${pend ? ` (${pend})` : ''}`], ['coordinacion', `Coordinación${zonesNoCoord ? ` (${zonesNoCoord})` : ''}`], ['colaboradores', `Colaboradores${toCall ? ` (${toCall})` : ''}`]];
-    return `${back('campanas', 'Campañas')}
-      ${pageHead(c.name, `${esc(ctype(c.type)?.name)} · ${esc(c.code)} · ${fmtDate(c.start, { day: 'numeric', month: 'long' })} – ${fmtDate(c.end, { day: 'numeric', month: 'long', year: 'numeric' })}`, c.status === 'Finalizada' ? badge('Finalizada · solo lectura') : !isRole('admin') ? badge(c.status) : badge(c.status) + btn('Editar', { icon: 'edit', act: 'edit', data: `data-entity="campaigns" data-id="${c.id}"` }) + (c.status === 'Activa' ? btn('Finalizar campaña', { kind: 'primary', icon: 'check', act: 'campaign-status', data: `data-id="${c.id}" data-status="Finalizada"` }) : ''))}
+    const isActiveSidebarCampaign = c.id === activeCampaign().id && isRole('admin', 'coord');
+    return `${pageHead(c.name, `${esc(ctype(c.type)?.name)} · ${esc(c.code)} · ${fmtDate(c.start, { day: 'numeric', month: 'long' })} – ${fmtDate(c.end, { day: 'numeric', month: 'long', year: 'numeric' })}`, c.status === 'Finalizada' ? badge('Finalizada · solo lectura') : !isRole('admin') ? badge(c.status) : badge(c.status) + btn('Editar', { icon: 'edit', act: 'edit', data: `data-entity="campaigns" data-id="${c.id}"` }) + (c.status === 'Activa' ? btn('Finalizar campaña', { kind: 'primary', icon: 'check', act: 'campaign-status', data: `data-id="${c.id}" data-status="Finalizada"` }) : ''))}
       ${c.status === 'Finalizada' ? '<div class="card card-pad small" style="margin-bottom:16px;background:var(--warn-bg);border-color:transparent">Campaña finalizada: turnos, asignaciones y configuración en solo lectura. Las incidencias pendientes se pueden seguir cerrando.</div>' : ''}
-      <div class="tabs">${tabs.map(([k, l]) => `<button class="tab ${tab === k ? 'active' : ''}" data-act="go" data-to="campanas/${c.id}/${k}">${l}</button>`).join('')}</div><div class="fade-in">${body}</div>`;
+      ${isActiveSidebarCampaign ? '' : `<div class="tabs">${tabs.map(([k, l]) => `<button class="tab ${tab === k ? 'active' : ''}" data-act="go" data-to="campanas/${c.id}/${k}">${l}</button>`).join('')}</div>`}<div class="fade-in">${body}</div>`;
   }
 
   /* Balance de una campaña: kilos, voluntarios que asistieron, asistencia y cobertura. */
@@ -278,7 +332,7 @@ window.Views = (() => {
       ${top.length ? `<div class="card" style="margin-bottom:20px"><div class="card-head"><h2>Tiendas con más kilos</h2></div>${top.map(([id, kg]) => `<div class="list-item"><div style="flex:1">${R.store(Number(id))}</div><div style="width:200px">${progress(kg / top[0][1] * 100, 'ok')}</div><b style="width:80px;text-align:right">${kg.toLocaleString('es-ES')} kg</b></div>`).join('')}</div>` : ''}`; };
   function historico(S) {
     const cs = DB.campaigns.filter(c => c.status !== 'Planificada').sort((a, b) => b.start.localeCompare(a.start)), rows = cs.map(c => ({ c, b: campaignBalance(c) })), max = Math.max(1, ...rows.map(r => r.b.kilos));
-    return `${pageHead('Histórico de recogidas', 'Cómo ha ido cada campaña: kilos, voluntarios, asistencia y cobertura.', '')}
+    return `${pageHead('Histórico de recogidas', '', '')}
       <div class="card" style="margin-bottom:20px"><div class="card-head"><h2>Kilos por campaña</h2></div>${rows.map(({ c, b }) => `<div class="list-item"><div style="width:220px">${R.campaign(c.id)}<div class="small faint">${esc(c.code)} · ${esc(c.status)}</div></div><div style="flex:1">${progress(b.kilos / max * 100, 'ok')}</div><b style="width:90px;text-align:right">${b.kilos.toLocaleString('es-ES')} kg</b></div>`).join('')}</div>
       <div class="card">${table([{ label: 'Campaña', render: r => `${R.campaign(r.c.id)}<div class="small faint">${fmtDate(r.c.start, { month: 'short', year: 'numeric' })}</div>` }, { label: 'Tiendas', render: r => r.b.stores }, { label: 'Voluntarios', render: r => r.b.vols }, { label: 'Asistencia', render: r => r.b.attendance == null ? '<span class="faint">—</span>' : r.b.attendance + '%' }, { label: 'Turnos cubiertos', render: r => r.b.coverage == null ? '<span class="faint">—</span>' : r.b.coverage + '%' }, { label: 'Kilos', render: r => `<b>${r.b.kilos.toLocaleString('es-ES')}</b>` }], rows.map(r => ({ ...r, id: r.c.id })))}</div>`;
   }
@@ -292,13 +346,13 @@ window.Views = (() => {
     const inScope = scope.stores(S).filter(s => (showArchived || !s.archived) && (s.name + (loc(s.locality)?.name || '') + (s.code || '')).toLowerCase().includes(q) && (!ch || String(s.chain) === ch) && (!z || (z === 'none' ? !s.zone : String(s.zone) === z)));
     const stateCount = v => inScope.filter(s => !v || part(c, s.id) === v).length, state = S.f.state ?? 'Pendiente';
     const list = inScope.filter(s => !state || part(c, s.id) === state);
-    const stateTab = (v, label) => `<label class="btn ${state === v ? 'primary' : ''}" style="cursor:pointer"><input type="radio" name="part-state" data-filter="state" value="${v}" ${state === v ? 'checked' : ''} hidden>${label} (${stateCount(v)})</label>`;
-    const stateTabs = `<div class="row wrap" style="gap:8px;padding:16px 20px 0">${stateTab('Pendiente', 'Pendientes')}${stateTab('Participa', 'Participan')}${stateTab('No participa', 'No participan')}${stateTab('', 'Todas')}<span class="spacer"></span>${admin ? btn('Añadir tienda', { size: 'sm', icon: 'plus', act: 'new', data: 'data-entity="stores"' }) + btn('Importar listado', { size: 'sm', icon: 'upload', act: 'go', data: 'data-to="importar"' }) : ''}</div>`;
-    const filters = `<div class="toolbar"><div class="input-icon" style="width:240px">${icon('search')}<input class="input" placeholder="Nombre, código o localidad…" data-filter="q" value="${esc(S.f.q || '')}"></div>
+    const stateTab = (v, label) => `<button class="${state === v ? 'active' : ''}" data-act="filter" data-k="state" data-v="${v}">${label} (${stateCount(v)})</button>`;
+    const filters = `<div class="toolbar"><div class="seg">${stateTab('Pendiente', 'Pendientes')}${stateTab('Participa', 'Participan')}${stateTab('No participa', 'No participan')}${stateTab('', 'Todas')}</div><span class="spacer"></span>${admin ? btn('Añadir tienda', { size: 'sm', icon: 'plus', act: 'new', data: 'data-entity="stores"' }) + btn('Importar listado', { size: 'sm', icon: 'upload', act: 'go', data: 'data-to="importar"' }) : ''}</div>
+      <div class="toolbar"><div class="input-icon" style="width:240px">${icon('search')}<input class="input" placeholder="Nombre, código o localidad…" data-filter="q" value="${esc(S.f.q || '')}"></div>
       <select class="input" style="width:170px" data-filter="chain"><option value="">Todas las cadenas</option>${DB.chains.map(x => `<option value="${x.id}" ${String(x.id) === ch ? 'selected' : ''}>${x.name}</option>`).join('')}</select>
       <select class="input" style="width:170px" data-filter="zone"><option value="">Todas las zonas</option><option value="none" ${z === 'none' ? 'selected' : ''}>Sin zona</option>${DB.zones.map(x => `<option value="${x.id}" ${String(x.id) === z ? 'selected' : ''}>${x.name}</option>`).join('')}</select>${admin ? `<label class="row small"><input type="checkbox" class="check" data-act="toggle-archived" ${showArchived ? 'checked' : ''}>Ver archivadas</label>` : ''}<span class="spacer"></span><span class="small muted">${list.length} tiendas</span></div>`;
     let body;
-    body = `<div class="card">${stateTabs}${filters}${state === 'Pendiente' && !list.length && !q && !ch && !z ? `<div class="card-pad" style="text-align:center;padding-block:40px"><div style="display:flex;justify-content:center">${iconBox('check', 'var(--ok)', 'var(--ok-bg)')}</div><h2 style="margin:12px 0 4px">No hay tiendas pendientes</h2><p class="small muted" style="margin:0 0 16px">Todas las tiendas tienen ya decidido si participan o no.</p><label class="btn" style="cursor:pointer"><input type="radio" name="part-state" data-filter="state" value="" hidden>Ver todas las tiendas</label></div>` : table([
+    body = `<div class="card">${filters}${state === 'Pendiente' && !list.length && !q && !ch && !z ? `<div class="card-pad" style="text-align:center;padding-block:40px"><div style="display:flex;justify-content:center">${iconBox('check', 'var(--ok)', 'var(--ok-bg)')}</div><h2 style="margin:12px 0 4px">No hay tiendas pendientes</h2><p class="small muted" style="margin:0 0 16px">Todas las tiendas tienen ya decidido si participan o no.</p>${btn('Ver todas las tiendas', { act: 'filter', data: 'data-k="state" data-v=""' })}</div>` : table([
           { label: 'Tienda', render: r => `${R.store(r.id)}<div class="small faint">${esc(chain(r.chain)?.name || '')}</div>` },
           { label: 'Zona', render: r => R.zone(r.zone) },
           can(S, 'history.last') && { label: 'Campaña anterior', render: r => DB.history[r.id] ? R.collab(DB.history[r.id]) : '<span class="faint small">—</span>' },
@@ -314,10 +368,11 @@ window.Views = (() => {
     const q = (S.f.q || '').toLowerCase(), ch = S.f.chain || '', z = S.f.zone || '';
     const showArchived = S.f.archived === '1', picked = S.picked || [];
     const list = scope.stores(S).filter(s => (showArchived || !s.archived) && (s.name + (loc(s.locality)?.name || '') + (s.code || '')).toLowerCase().includes(q) && (!ch || String(s.chain) === ch) && (!z || (z === 'none' ? !s.zone : String(s.zone) === z)));
+    const storesWithoutZone = DB.stores.filter(s => !s.archived && !s.zone).length;
     const filters = `<div class="toolbar"><div class="input-icon" style="width:240px">${icon('search')}<input class="input" placeholder="Nombre, código o localidad…" data-filter="q" value="${esc(S.f.q || '')}"></div>
       <select class="input" style="width:170px" data-filter="chain"><option value="">Todas las cadenas</option>${DB.chains.map(x => `<option value="${x.id}" ${String(x.id) === ch ? 'selected' : ''}>${x.name}</option>`).join('')}</select>
-      <select class="input" style="width:170px" data-filter="zone"><option value="">Todas las zonas</option><option value="none" ${z === 'none' ? 'selected' : ''}>Sin zona</option>${DB.zones.map(x => `<option value="${x.id}" ${String(x.id) === z ? 'selected' : ''}>${x.name}</option>`).join('')}</select>${admin ? `<label class="row small"><input type="checkbox" class="check" data-act="toggle-archived" ${showArchived ? 'checked' : ''}>Ver archivadas</label>` : ''}<span class="spacer"></span><span class="small muted">${list.length} tiendas</span></div>`;
-    const bulk = admin ? `<div class="toolbar" style="border-top:1px solid var(--border)"><span class="small"><b>${picked.length}</b> seleccionadas</span><select class="input inline" id="bulk-zone"><option value="">Sin zona</option>${DB.zones.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>${btn('Asignar zona', { size: 'sm', act: 'bulk-zone' })}<span class="spacer"></span>${btn('Zona por localidad', { size: 'sm', icon: 'map', act: 'zone-by-locality', title: 'Asigna a las tiendas sin zona la zona de su localidad' })}</div>` : '';
+      <select class="input" style="width:170px" data-filter="zone"><option value="">Todas las zonas</option><option value="none" ${z === 'none' ? 'selected' : ''}>Sin zona</option>${DB.zones.map(x => `<option value="${x.id}" ${String(x.id) === z ? 'selected' : ''}>${x.name}</option>`).join('')}</select>${admin ? `<label class="row small"><input type="checkbox" class="check" data-act="toggle-archived" ${showArchived ? 'checked' : ''}>Ver archivadas</label>` : ''}<span class="spacer"></span>${admin && storesWithoutZone ? btn('Zona por localidad', { size: 'sm', icon: 'map', act: 'zone-by-locality', title: 'Asigna a las tiendas sin zona la zona de su localidad' }) : ''}<span class="small muted">${list.length} tiendas</span></div>`;
+    const bulk = admin && picked.length ? `<div class="toolbar bulk-bar"><span class="small"><b>${picked.length}</b> ${picked.length === 1 ? 'seleccionada' : 'seleccionadas'}</span><select class="input inline" id="bulk-zone"><option value="">Sin zona</option>${DB.zones.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>${btn('Asignar zona', { kind: 'primary', size: 'sm', act: 'bulk-zone' })}</div>` : '';
     let body;
     if (tab === 'solicitudes' && admin) {
       const reqs = DB.storeRequests.slice().reverse();
@@ -336,8 +391,8 @@ window.Views = (() => {
           { label: '', width: '90px', render: r => admin ? rowActions('stores', r.id) : '' },
         ], list)}</div>`;
     }
-    return `${pageHead('Tiendas', 'Catálogo de puntos de recogida y su participación en la campaña.', exportBtn('stores') + (admin ? btn('Alta manual', { icon: 'plus', act: 'new', data: 'data-entity="stores"' }) + btn('Importar listado', { kind: 'primary', icon: 'upload', act: 'go', data: 'data-to="importar"' }) : isRole('coord') ? btn('Pedir localidad o zona', { icon: 'pin', act: 'request-catalog' }) : ''))}
-      <div class="tabs">${[['catalogo', 'Catálogo'], ...(admin ? [['solicitudes', `Solicitudes de cambio${pendingRequests().length ? ` (${pendingRequests().length})` : ''}`]] : [])].map(([k, l]) => `<button class="tab ${tab === k ? 'active' : ''}" data-act="go" data-to="tiendas/${k}">${l}</button>`).join('')}</div><div class="fade-in">${body}</div>`;
+    return `${pageHead('Tiendas', '', exportBtn('stores') + (admin ? btn('Alta manual', { icon: 'plus', act: 'new', data: 'data-entity="stores"' }) + btn('Importar listado', { kind: 'primary', icon: 'upload', act: 'go', data: 'data-to="importar"' }) : isRole('coord') ? btn('Pedir localidad o zona', { icon: 'pin', act: 'request-catalog' }) : ''))}
+      ${admin ? `<div class="tabs">${[['catalogo', 'Catálogo'], ['solicitudes', `Solicitudes de cambio${pendingRequests().length ? ` (${pendingRequests().length})` : ''}`]].map(([k, l]) => `<button class="tab ${tab === k ? 'active' : ''}" data-act="go" data-to="tiendas/${k}">${l}</button>`).join('')}</div>` : ''}<div class="fade-in">${body}</div>`;
   }
 
   const requestItem = (S, r) => `<div class="list-item" style="align-items:flex-start">${avatar(user(r.by)?.name, 'sm')}<div style="flex:1"><div class="small"><b>${R.user(r.by)}</b> propone cambios en ${R.store(r.store)} <span class="faint">· ${fmtDate(r.date)}</span>${r.status === 'Pendiente' ? ` <span class="small" style="color:var(--warn)">· pendiente ${ago(r.date)}</span>` : ''}</div>
@@ -351,8 +406,7 @@ window.Views = (() => {
     const days = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
     const sched = DB.schedules.filter(h => h.store === s.id), exc = DB.scheduleExceptions.filter(e => e.store === s.id).sort((a, b) => a.date.localeCompare(b.date)), ch = chain(s.chain), ownSchedule = sched.some(h => h.open !== ch.open || h.close !== ch.close);
     const covering = [...new Set(sh.flatMap(x => x.assignments.map(a => a.kind === 'group' ? byId(DB.groups, a.group)?.collab : a.kind === 'collab' ? a.collab : byId(DB.volunteers, a.vol)?.collab)))].filter(Boolean);
-    return `${back('tiendas', 'Tiendas')}
-      ${detailHead('store', esc(s.name), `${R.chain(s.chain)} ${s.code ? '· código <code>' + esc(s.code) + '</code>' : ''} · ${esc(s.address)}, ${R.loc(s.locality)}`, can(S, 'stores.import') ? btn(s.archived ? 'Restaurar' : 'Archivar', { icon: 'box', act: 'archive-store', data: `data-id="${s.id}"` }) + btn('Editar', { icon: 'edit', act: 'edit', data: `data-entity="stores" data-id="${s.id}"` }) : can(S, 'stores.propose') ? btn('Proponer cambio', { icon: 'edit', act: 'propose-store', data: `data-id="${s.id}"` }) : '', s.archived ? badge('Archivada') : badge(part(c, s.id), partTone[part(c, s.id)]))}
+    return `${detailHead('store', esc(s.name), `${R.chain(s.chain)} ${s.code ? '· código <code>' + esc(s.code) + '</code>' : ''} · ${esc(s.address)}, ${R.loc(s.locality)}`, can(S, 'stores.import') ? btn(s.archived ? 'Restaurar' : 'Archivar', { icon: 'box', act: 'archive-store', data: `data-id="${s.id}"` }) + btn('Editar', { icon: 'edit', act: 'edit', data: `data-entity="stores" data-id="${s.id}"` }) : can(S, 'stores.propose') ? btn('Proponer cambio', { icon: 'edit', act: 'propose-store', data: `data-id="${s.id}"` }) : '', s.archived ? badge('Archivada') : badge(part(c, s.id), partTone[part(c, s.id)]))}
       ${DB.storeRequests.some(r => r.store === s.id && (r.status === 'Pendiente' || r.by === S.user.id)) ? `<div class="card" style="margin-bottom:16px"><div class="card-head"><h2>Solicitudes de cambio</h2></div>${DB.storeRequests.filter(r => r.store === s.id && (r.status === 'Pendiente' || r.by === S.user.id)).map(r => requestItem(S, r)).join('')}</div>` : ''}
       <div class="grid g-main"><div class="stack">
         <div class="card"><div class="card-head"><div><h2>Turnos en ${R.campaign(c.id)}</h2><div class="small muted">${s.checkout_shelfs} ${s.checkout_shelfs === 2 ? 'líneas' : 'línea'} de caja → ${s.checkout_shelfs === 2 ? 4 : 2} personas por turno</div></div></div>
@@ -373,27 +427,24 @@ window.Views = (() => {
   function zona(S, id) {
     const z = zone(id); if (!z) return empty('Zona no encontrada', '');
     const c = activeCampaign(), stores = DB.stores.filter(s => s.zone === z.id), sh = DB.shifts.filter(s => s.campaign === c.id && stores.some(x => x.id === s.store)), st = stats(sh);
-    return `${back(isRole('admin') ? 'catalogos/zonas' : 'tiendas', isRole('admin') ? 'Zonas' : 'Tiendas')}
-      ${detailHead('map', esc(z.name), `Código ${esc(z.code)} · ${stores.length} tiendas`, isRole('admin') ? btn('Editar', { icon: 'edit', act: 'edit', data: `data-entity="zones" data-id="${z.id}"` }) : '')}
+    return `${detailHead('map', esc(z.name), `Código ${esc(z.code)} · ${stores.length} tiendas`, isRole('admin') ? btn('Editar', { icon: 'edit', act: 'edit', data: `data-entity="zones" data-id="${z.id}"` }) : '')}
       <div class="grid g-4" style="margin-bottom:20px">${kpi('Cobertura ' + c.code, st.pct + '%', 'sparkle', `${st.f}/${st.cap} plazas`)}${kpi('Turnos sin cubrir', st.uncovered, 'alert', `de ${sh.length}`)}${kpi('Tiendas', stores.length, 'store', `${stores.filter(s => part(c, s.id) === 'Confirmada').length} confirmadas`)}${kpi('Coordinadores', coordsOfZone(z.id, c.id).length, 'users', 'en la campaña activa')}</div>
       <div class="grid g-main"><div class="card"><div class="card-head"><h2>Tiendas de la zona</h2></div>${table([
         { label: 'Tienda', render: r => R.store(r.id) }, { label: 'Cadena', render: r => R.chain(r.chain) }, { label: 'Localidad', render: r => R.loc(r.locality) },
         { label: 'Participación', render: r => badge(part(c, r.id), partTone[part(c, r.id)]) }, { label: 'Cobertura', render: r => { const p = stats(storeShifts(r.id, c.id)).pct; return `<div class="row" style="min-width:120px">${progress(p)}<span class="small">${p}%</span></div>`; } }], stores, { emptyText: 'No hay tiendas en esta zona.' })}</div>
-      <div class="card"><div class="card-head"><div><h2>Coordinación por campaña</h2><div class="small muted">zone_assignment</div></div></div>${DB.campaigns.map(cc => `<div class="list-item"><div style="flex:1"><b class="small">${R.campaign(cc.id)}</b><div class="small muted">${coordsOfZone(z.id, cc.id).map(R.user).join(', ') || 'Sin coordinador'}</div></div>${isRole('admin') ? btn('', { kind: 'ghost', size: 'sm', icon: 'edit', act: 'go', data: `data-to="campanas/${cc.id}/coordinacion"` }) : ''}</div>`).join('')}</div></div>`;
+      <div class="card"><div class="card-head"><h2>Coordinación por campaña</h2></div>${DB.campaigns.map(cc => `<div class="list-item"><div style="flex:1"><b class="small">${R.campaign(cc.id)}</b><div class="small muted">${coordsOfZone(z.id, cc.id).map(R.user).join(', ') || 'Sin coordinador'}</div></div>${isRole('admin') ? btn('', { kind: 'ghost', size: 'sm', icon: 'edit', act: 'go', data: `data-to="campanas/${cc.id}/coordinacion"` }) : ''}</div>`).join('')}</div></div>`;
   }
   function localidad(S, id) {
     const l = loc(id); if (!l) return empty('Localidad no encontrada', '');
     const stores = scope.stores(S).filter(s => s.locality === l.id), cols = scope.collabs(S).filter(c => c.locality === l.id || c.localities.includes(l.id));
-    return `${back(isRole('admin') ? 'catalogos/localidades' : 'tiendas', isRole('admin') ? 'Localidades' : 'Tiendas')}
-      ${detailHead('pin', esc(l.name), `Código postal ${esc(l.postal_code)}`, isRole('admin') ? btn('Editar', { icon: 'edit', act: 'edit', data: `data-entity="localities" data-id="${l.id}"` }) : '')}
+    return `${detailHead('pin', esc(l.name), `Código postal ${esc(l.postal_code)}`, isRole('admin') ? btn('Editar', { icon: 'edit', act: 'edit', data: `data-entity="localities" data-id="${l.id}"` }) : '')}
       <div class="grid g-2"><div class="card"><div class="card-head"><h2>Tiendas</h2>${badge(stores.length, 'plain')}</div>${stores.map(s => `<div class="list-item">${iconBox('store')}<div style="flex:1">${R.store(s.id)}<div class="small muted">${R.chain(s.chain)} · ${R.zone(s.zone)}</div></div></div>`).join('') || '<div class="card-pad small muted">Ninguna.</div>'}</div>
       <div class="card"><div class="card-head"><h2>Colaboradores</h2>${badge(cols.length, 'plain')}</div>${cols.map(c => `<div class="list-item">${avatar(c.name, 'sm')}<div style="flex:1">${R.collab(c.id)}<div class="small muted">${c.locality === l.id ? 'Sede en esta localidad' : 'Colabora aquí'}</div></div></div>`).join('') || '<div class="card-pad small muted">Ninguno.</div>'}</div></div>`;
   }
   function cadena(S, id) {
     const ch = chain(id); if (!ch) return empty('Cadena no encontrada', '');
     const stores = scope.stores(S).filter(s => s.chain === ch.id), c = activeCampaign(), src = c.sources.find(s => s.chain === ch.id), tpl = DB.importTemplates[ch.id];
-    return `${back(isRole('admin') ? 'catalogos/cadenas' : 'tiendas', isRole('admin') ? 'Cadenas' : 'Tiendas')}
-      ${detailHead('store', esc(ch.name), `Código ${esc(ch.code)} · horario por defecto ${ch.open}–${ch.close} · ${esc(ch.note)}`, isRole('admin') ? btn('Importar listado', { kind: 'primary', icon: 'upload', act: 'go', data: 'data-to="importar"' }) : '')}
+    return `${detailHead('store', esc(ch.name), `Código ${esc(ch.code)} · horario por defecto ${ch.open}–${ch.close} · ${esc(ch.note)}`, isRole('admin') ? btn('Importar listado', { kind: 'primary', icon: 'upload', act: 'go', data: 'data-to="importar"' }) : '')}
       <div class="grid g-main"><div class="card"><div class="card-head"><h2>Tiendas</h2>${badge(stores.length, 'plain')}</div>${table([{ label: 'Tienda', render: r => R.store(r.id) }, { label: 'Código', render: r => r.code ? `<code>${esc(r.code)}</code>` : badge('Sin código', 'warn') }, { label: 'Localidad', render: r => R.loc(r.locality) }, { label: 'Zona', render: r => R.zone(r.zone) }, { label: c.code, render: r => badge(part(c, r.id), partTone[part(c, r.id)]) }], stores)}</div>
       <div class="stack"><div class="card card-pad"><h2 style="margin-bottom:10px">Listado ${esc(c.code)}</h2>${src ? `<div class="row small">${icon('file')}${esc(src.file)}</div><div class="small muted">${src.rows} filas · ${fmtDate(src.date)}</div>` : '<div class="small muted">Aún no recibido.</div>'}</div>
         <div class="card card-pad"><h2 style="margin-bottom:10px">Plantilla de importación</h2>${tpl ? `<dl class="dl small">${Object.entries(tpl.map).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : '<div class="small muted">Se guardará en la primera importación.</div>'}</div></div></div>`;
@@ -436,7 +487,7 @@ window.Views = (() => {
   /* ---------- Colaboradores ---------- */
   function colaboradores(S) {
     const list = scope.collabs(S), admin = can(S, 'collabs.create');
-    return `${pageHead('Colaboradores', admin ? 'Entidades que aportan voluntariado. Solo Administración las da de alta, las valida y les asigna coordinador.' : 'Colaboradores que tienes asignados para contactar.', exportBtn('collabs') + (admin ? btn('Nuevo colaborador', { kind: 'primary', icon: 'plus', act: 'new-collab' }) : isRole('coord') ? btn('Proponer colaborador', { icon: 'plus', act: 'new-collab' }) : ''))}
+    return `${pageHead('Colaboradores', '', exportBtn('collabs') + (admin ? btn('Nuevo colaborador', { kind: 'primary', icon: 'plus', act: 'new-collab' }) : isRole('coord') ? btn('Proponer colaborador', { icon: 'plus', act: 'new-collab' }) : ''))}
       <div class="card">${table([
         { label: 'Colaborador', render: r => `<div class="cell-main">${avatar(r.name)}<div>${R.collab(r.id)}<small>${esc(r.type)}${r.oneCampaign ? ' · Solo una campaña' : ''}</small></div></div>` },
         { label: 'Contacto principal', render: r => { const p = mainContact(r.id); return p ? `${esc(p.name)}<div class="small faint">${esc(p.phone)}</div>` : '—'; } },
@@ -455,8 +506,7 @@ window.Views = (() => {
     const levels = [['Decisor', 'Toma las decisiones (p. ej. alcalde, concejal, dirección)'], ['Responsable colaborador', 'Hace el trabajo, crea los grupos y es el contacto principal del coordinador']];
     const contact = k => `<div class="row" style="padding:8px 0">${avatar(k.name, 'sm')}<div style="flex:1"><b class="small">${k.user ? R.user(k.user) : esc(k.name)}</b><div class="small muted">${icon('phone')} ${esc(k.phone)} · ${esc(k.email)}</div></div>${k.user ? badge('Accede a la app', 'info') : ''}${admin || own ? btn('', { kind: 'ghost', size: 'sm', icon: 'edit', act: 'edit-contact', data: `data-id="${k.id}"`, title: 'Editar contacto' }) + btn('', { kind: 'ghost', size: 'sm', icon: 'x', act: 'del-contact', data: `data-id="${k.id}"` }) : ''}</div>`;
     const camps = DB.collabParticipation.filter(p => p.collab === c.id);
-    return `${S.user.role !== 'rcol' ? back('colaboradores', 'Colaboradores') : ''}
-      <div class="row wrap" style="margin-bottom:24px;gap:16px">${avatar(c.name, 'lg')}<div style="flex:1"><div class="row"><h1>${esc(c.name)}</h1>${badge(c.status, c.status === 'Validado' ? 'ok' : 'warn')}</div><div class="muted" style="margin-top:4px">${esc(c.type)} · ${esc(c.address)}, ${R.loc(c.locality)} · capacidad ${c.capacity} personas</div></div>
+    return `<div class="row wrap" style="margin-bottom:24px;gap:16px">${avatar(c.name, 'lg')}<div style="flex:1"><div class="row"><h1>${esc(c.name)}</h1>${badge(c.status, c.status === 'Validado' ? 'ok' : 'warn')}</div><div class="muted" style="margin-top:4px">${esc(c.type)} · ${esc(c.address)}, ${R.loc(c.locality)} · capacidad ${c.capacity} personas</div></div>
         ${admin && c.status !== 'Validado' ? btn('Validar colaborador', { kind: 'primary', icon: 'check', act: 'validate', data: `data-id="${c.id}"` }) : ''}${admin ? btn('Editar', { icon: 'edit', act: 'edit', data: `data-entity="collabs" data-id="${c.id}"` }) : own ? btn('Proponer cambio', { icon: 'edit', act: 'propose-collab', data: `data-id="${c.id}"` }) : ''}</div>
       ${DB.collabRequests.some(r => r.collab === c.id && (r.status === 'Pendiente' || r.by === S.user.id)) ? `<div class="card" style="margin-bottom:16px"><div class="card-head"><h2>Solicitudes de cambio</h2></div>${DB.collabRequests.filter(r => r.collab === c.id && (r.status === 'Pendiente' || r.by === S.user.id)).map(r => collabRequestItem(S, r)).join('')}</div>` : ''}
       ${c.oneCampaign ? `<div class="card card-pad small" style="margin-bottom:16px;background:var(--warn-bg);border-color:transparent">Sus voluntarios participan en una sola campaña (p. ej. institutos): no se conservan para la siguiente.</div>` : ''}
@@ -478,11 +528,10 @@ window.Views = (() => {
   /* ---------- Grupos ---------- */
   function grupos(S) {
     const own = S.user.role === 'rcol', leader = S.user.role === 'rtienda', list = scope.groups(S);
-    if (own || leader) return `${pageHead(leader ? 'Mis grupos' : 'Grupos', leader ? 'Consulta los grupos de los que eres responsable.' : 'Organiza tus voluntarios en grupos y nombra un líder. Los grupos se conservan entre campañas: revisa sus miembros al empezar cada una. Un voluntario puede estar en varios grupos si sus turnos no coinciden.', own ? btn('Nuevo grupo', { kind: 'primary', icon: 'plus', act: 'group-form' }) : '')}
+    if (own || leader) return `${pageHead(leader ? 'Mis grupos' : 'Grupos', '', own ? btn('Nuevo grupo', { kind: 'primary', icon: 'plus', act: 'group-form' }) : '')}
       ${list.length ? `<div class="grid g-3">${list.map(g => `<div class="card hover card-pad" data-act="go" data-to="grupo/${g.id}"><div class="row" style="margin-bottom:12px">${iconBox('users')}<div style="flex:1"><h2>${esc(g.code)}</h2><div class="small muted">${gsize(g)} personas · ${groupShifts(g.id).length} turnos</div></div>${g.reviewedFor === activeCampaign().id ? badge('Revisado', 'ok') : badge(`Revisar para ${esc(activeCampaign().code)}`, 'warn')}</div>
         <div class="small muted" style="margin-bottom:6px">Líder: <b>${esc(byId(DB.volunteers, g.leader)?.name || 'sin asignar')}</b></div><div class="avatars">${g.members.map(id => avatar(byId(DB.volunteers, id)?.name, 'sm')).join('')}</div>${!own || g.reviewedFor === activeCampaign().id ? '' : `<div class="row" style="margin-top:12px;gap:6px">${btn('Confirmar miembros', { size: 'sm', icon: 'check', act: 'group-review', data: `data-id="${g.id}"` })}${btn('Ajustar', { size: 'sm', icon: 'edit', act: 'group-form', data: `data-id="${g.id}"` })}</div>`}</div>`).join('')}</div>` : `<div class="card">${empty('Aún no tienes grupos', leader ? 'Todavía no tienes grupos asignados.' : 'Crea un grupo con tus voluntarios para poder asignarlo a turnos.')}</div>`}`;
-    return `${pageHead('Grupos', 'Grupos creados por las entidades colaboradoras.', '')}
-      <div class="card" style="margin-bottom:16px;background:var(--info-bg);border-color:transparent"><div class="card-pad row small">${icon('shield')}<span>Los datos de los miembros los gestiona su entidad. Puedes consultar el contacto del líder.</span></div></div>
+    return `${pageHead('Grupos', '', '')}
       <div class="card groups-table">${table([
         { label: 'Grupo', render: r => `<div class="cell-main">${iconBox('users')}<div>${R.group(r.id)}</div></div>` },
         { label: 'Entidad', render: r => R.collab(r.collab) }, { label: 'Personas', render: r => gsize(r) }, { label: 'Líder', render: r => { const leader = byId(DB.volunteers, r.leader); return leader ? `<button class="leader-contact" data-act="leader-contact" data-id="${r.id}">${esc(leader.name)}</button>` : '<span class="muted">Sin asignar</span>'; } },
@@ -493,8 +542,7 @@ window.Views = (() => {
     const g = byId(DB.groups, id); if (!g) return empty('Grupo no encontrado', '');
     if (!scope.groups(S).some(group => group.id === g.id)) return empty('Grupo no disponible', 'No tienes acceso a este grupo.');
     const own = (S.user.role === 'rcol' && S.user.collab === g.collab) || leadsGroup(S.user, g), sh = groupShifts(g.id), p = mainContact(g.collab);
-    return `${back('grupos', isRole('rtienda') ? 'Mis grupos' : 'Grupos')}
-      ${detailHead('users', esc(g.code), `Grupo de ${R.collab(g.collab)} · ${gsize(g)} personas`, S.user.role === 'rcol' && own ? btn('Editar grupo', { icon: 'edit', act: 'group-form', data: `data-id="${g.id}"` }) : '')}
+    return `${detailHead('users', esc(g.code), `Grupo de ${R.collab(g.collab)} · ${gsize(g)} personas`, S.user.role === 'rcol' && own ? btn('Editar grupo', { icon: 'edit', act: 'group-form', data: `data-id="${g.id}"` }) : '')}
       <div class="grid g-main"><div class="card"><div class="card-head"><h2>Turnos asignados</h2>${badge(sh.length, 'plain')}</div>${sh.map(s => shiftRow(s)).join('') || empty('Sin turnos', 'Aún no se ha asignado a ningún turno.')}</div>
       <div class="stack">${own ? `<div class="card"><div class="card-head"><h2>Miembros</h2></div>${g.members.map(id => `<div class="list-item">${avatar(byId(DB.volunteers, id)?.name, 'sm')}<div style="flex:1">${R.vol(id)}<div class="small muted">${esc(byId(DB.volunteers, id)?.phone)}</div></div>${id === g.leader ? badge('Líder', 'brand') : ''}</div>`).join('')}</div>`
         : `<div class="card card-pad"><h2 style="margin-bottom:10px">Miembros</h2><p class="small muted" style="margin:0">${gsize(g)} personas. Los datos personales solo los gestiona la entidad.</p></div>`}
@@ -508,10 +556,12 @@ window.Views = (() => {
     const list = base.filter(v => (vName(v) + (anonV(v) ? '' : v.phone) + (loc(v.locality)?.name || '')).toLowerCase().includes(q) && (S.f.vstate !== 'baja' || toPurge(v)) && (!vd || (vd === 'anon') === anonV(v)));
     const purge = base.filter(toPurge).length, canConfirm = isRole('admin', 'coord', 'rcol');
     if (S.f.vtab === 'entidades' && isRole('admin', 'coord')) return anonymousVolunteers(S);
-    return `${pageHead('Voluntarios', S.user.role === 'rcol' ? 'Los voluntarios de tu entidad. Solo tú ves y gestionas sus datos.' : 'Voluntarios independientes con sus datos y, anonimizados, los de las entidades. Solo vemos los datos que cada entidad comparte.', btn('Importar Excel', { icon: 'upload', act: 'vol-import' }) + btn('Nuevo voluntario', { kind: 'primary', icon: 'plus', act: 'new', data: 'data-entity="volunteers"' }))}
+    return `${pageHead('Voluntarios', '', btn('Importar Excel', { icon: 'upload', act: 'vol-import' }) + btn('Nuevo voluntario', { kind: 'primary', icon: 'plus', act: 'new', data: 'data-entity="volunteers"' }))}
       ${purge ? `<div class="card" style="margin-bottom:16px;background:var(--warn-bg);border-color:transparent"><div class="card-pad row wrap">${icon('alert')}<div style="flex:1"><b>${purge} voluntarios llevan ${DB.settings.inactiveCampaigns} o más campañas sin participar.</b><div class="small muted">La app propone darlos de baja. ${canConfirm ? 'Debes confirmarlo.' : 'Lo confirmará coordinación o administración.'}</div></div>${canConfirm ? btn('Revisar propuesta', { kind: 'primary', size: 'sm', act: 'purge' }) : ''}</div></div>` : ''}
       <div class="card"><div class="toolbar"><div class="input-icon" style="width:240px">${icon('search')}<input class="input" placeholder="Nombre, teléfono, localidad…" data-filter="q" value="${esc(S.f.q || '')}"></div>
-        <span class="spacer"></span>${extra.length ? `<div class="seg">${[['', 'Todos'], ['datos', 'Con datos'], ['anon', 'Anonimizados']].map(([k, l]) => `<button class="${vd === k ? 'active' : ''}" data-act="filter" data-k="vdata" data-v="${k}">${l}</button>`).join('')}</div>` : ''}<div class="seg">${[['', 'Todos'], ['baja', 'Propuestos para baja']].map(([k, l]) => `<button class="${(S.f.vstate || '') === k ? 'active' : ''}" data-act="filter" data-k="vstate" data-v="${k}">${l}</button>`).join('')}</div></div>
+        ${extra.length ? `<select class="input" style="width:170px" data-filter="vdata"><option value="">Todos los datos</option><option value="datos" ${vd === 'datos' ? 'selected' : ''}>Con datos</option><option value="anon" ${vd === 'anon' ? 'selected' : ''}>Anonimizados</option></select>` : ''}
+        <select class="input" style="width:185px" data-filter="vstate"><option value="">Todos los estados</option><option value="baja" ${(S.f.vstate || '') === 'baja' ? 'selected' : ''}>Propuestos para baja</option></select>
+        <span class="spacer"></span><span class="small muted">${list.length} voluntarios</span></div>
       ${table([
         { label: 'Voluntario', render: r => `<div class="cell-main">${avatar(anonV(r) ? '?' : r.name)}<div>${R.vol(r.id)}</div></div>` },
         { label: 'Entidad', render: r => R.collab(r.collab) },
@@ -526,7 +576,7 @@ window.Views = (() => {
   function anonymousVolunteers(S) {
     const cs = new Set(scope.collabs(S).map(c => c.id)), q = (S.f.q || '').toLowerCase();
     const list = DB.volunteers.filter(v => v.collab !== 1 && (isRole('admin') || cs.has(v.collab)) && (globalId(v) + byId(DB.collabs, v.collab).name).toLowerCase().includes(q));
-    return `${pageHead('Voluntarios', 'Por protección de datos, de los voluntarios de entidades solo se ve su identificador global, su historial e incidencias. Los datos personales los gestiona su responsable.', '')}${volTabs(S)}
+    return `${pageHead('Voluntarios', '', '')}${volTabs(S)}
       <div class="card"><div class="toolbar"><div class="input-icon" style="width:240px">${icon('search')}<input class="input" placeholder="Identificador o entidad…" data-filter="q" value="${esc(S.f.q || '')}"></div><span class="spacer"></span><span class="small muted">${list.length} voluntarios</span></div>
       ${table([{ label: 'Identificador', render: r => link(`voluntario/${r.id}`, esc(globalId(r))) }, { label: 'Entidad', render: r => R.collab(r.collab) },
         { label: 'Campañas', render: r => r.history.length ? r.history.map(h => badge(h, 'plain')).join(' ') : '<span class="faint small">Nuevo</span>' },
@@ -537,9 +587,8 @@ window.Views = (() => {
   function voluntario(S, id) {
     const v = byId(DB.volunteers, id); if (!canViewVolunteer(S, v)) return empty('Voluntario no disponible', 'No tienes acceso a sus datos.');
     const gs = DB.groups.filter(x => x.members.includes(v.id)), sh = volShifts(v).filter(shift => scope.shifts(S, shift.campaign).some(visible => visible.id === shift.id));
-    if (anonV(v)) return `${back('voluntarios', 'Voluntarios')}${detailHead('user', esc(vName(v)), '')}<div class="card"><div class="card-head"><h2>Turnos</h2></div>${sh.map(shift => `<div class="list-item"><div><b>${esc(byId(DB.stores, shift.store)?.name || 'Tienda')}</b><div class="small muted">${fmtDate(shift.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ${esc(shift.start)}–${esc(shift.end)}</div></div></div>`).join('') || empty('Sin turnos', 'No tiene turnos asignados en tu ámbito.')}</div>`;
-    return `${back('voluntarios', 'Voluntarios')}
-      ${detailHead('user', esc(v.name), `${R.collab(v.collab)} · ${R.loc(v.locality)} · ${esc(v.phone)}`, btn('Editar', { icon: 'edit', act: 'edit', data: `data-entity="volunteers" data-id="${v.id}"` }), toPurge(v) ? badge('Propuesto para baja', 'warn') : '')}
+    if (anonV(v)) return `${detailHead('user', esc(vName(v)), '')}<div class="card"><div class="card-head"><h2>Turnos</h2></div>${sh.map(shift => `<div class="list-item"><div><b>${esc(byId(DB.stores, shift.store)?.name || 'Tienda')}</b><div class="small muted">${fmtDate(shift.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ${esc(shift.start)}–${esc(shift.end)}</div></div></div>`).join('') || empty('Sin turnos', 'No tiene turnos asignados en tu ámbito.')}</div>`;
+    return `${detailHead('user', esc(v.name), `${R.collab(v.collab)} · ${R.loc(v.locality)} · ${esc(v.phone)}`, btn('Editar', { icon: 'edit', act: 'edit', data: `data-entity="volunteers" data-id="${v.id}"` }), toPurge(v) ? badge('Propuesto para baja', 'warn') : '')}
       <div class="grid g-2 volunteer-detail"><div class="card"><div class="card-head"><h2>Turnos</h2></div>${sh.map(s => shiftRow(s)).join('') || empty('Sin turnos', 'No tiene turnos asignados.')}</div>
       <div class="stack"><div class="card card-pad"><h2>Datos de contacto</h2><dl class="dl volunteer-details"><dt>Teléfono</dt><dd>${esc(v.phone || '—')}</dd><dt>Localidad</dt><dd>${R.loc(v.locality)}</dd><dt>Entidad</dt><dd>${R.collab(v.collab)}</dd></dl></div>
       <div class="card card-pad"><h2>Datos del voluntario</h2><dl class="dl volunteer-details"><dt>Grupos</dt><dd>${gs.map(g => R.group(g.id) + (g.leader === v.id ? ' ' + badge('Líder', 'brand') : '')).join(', ') || 'Suelto'}</dd><dt>Identificador</dt><dd><code>${globalId(v)}</code></dd><dt>Edad</dt><dd>${v.minor ? `Menor · tutor: ${esc(v.tutorName || '—')} ${esc(v.tutorPhone || '')} · ${v.consent ? 'autorización recibida' : 'falta autorización'}` : 'Mayor de edad'}</dd><dt>Dónde colabora</dt><dd>${(v.localities || []).map(R.loc).join(', ') || '—'}</dd><dt>Incidencias</dt><dd>${volReports(v).length}</dd>${v.blocked ? `<dt>Estado</dt><dd>${badge('Bloqueado por Bancosol', 'danger')}</dd>` : ''}<dt>Campañas</dt><dd>${v.history.map(h => badge(h, 'plain')).join(' ') || 'Ninguna'}</dd></dl></div></div></div>`;
@@ -550,10 +599,9 @@ window.Views = (() => {
     const c = activeCampaign(), shIds = new Set(scope.shifts(S, c.id).map(s => s.id));
     const sf = S.f.shift || '', st = S.f.rstate || 'abiertas';
     const rows = DB.reports.filter(r => r.campaign === c.id && shIds.has(r.shift) && (!sf || String(r.shift) === sf) && (st === 'todas' || (st === 'abiertas' ? !r.solved_by : r.solved_by))).sort((a, b) => (!a.solved_by && a.urgent ? 0 : 1) - (!b.solved_by && b.urgent ? 0 : 1));
-    return `${pageHead('Incidencias', 'Ausencias, voluntarios que no se presentan, falta de petos… Las urgentes salen primero. Las resuelven coordinación, el responsable del colaborador o administración.', exportBtn('reports'))}
-      <div class="row wrap" style="margin-bottom:16px"><div class="seg">${[['abiertas', 'Abiertas'], ['resueltas', 'Resueltas'], ['todas', 'Todas']].map(([k, l]) => `<button class="${st === k ? 'active' : ''}" data-act="filter" data-k="rstate" data-v="${k}">${l}</button>`).join('')}</div>
-        ${sf ? `<span class="chip">${icon('clock')}Turno ${esc(byId(DB.stores, byId(DB.shifts, sf).store).name)}<button data-act="filter" data-k="shift" data-v="" title="Quitar filtro">${icon('x')}</button></span>` : ''}</div>
-      <div class="card">${table([
+    return `${pageHead('Incidencias', '', exportBtn('reports'))}
+      <div class="card"><div class="toolbar"><div class="seg">${[['abiertas', 'Abiertas'], ['resueltas', 'Resueltas'], ['todas', 'Todas']].map(([k, l]) => `<button class="${st === k ? 'active' : ''}" data-act="filter" data-k="rstate" data-v="${k}">${l}</button>`).join('')}</div>
+        ${sf ? `<span class="chip">${icon('clock')}Turno ${esc(byId(DB.stores, byId(DB.shifts, sf).store).name)}<button data-act="filter" data-k="shift" data-v="" title="Quitar filtro">${icon('x')}</button></span>` : ''}<span class="spacer"></span><span class="small muted">${rows.length} ${rows.length === 1 ? 'incidencia' : 'incidencias'}</span></div>${table([
         { label: 'Tipo', render: r => `${badge(rtype(r.type).name, r.solved_by ? 'ok' : r.urgent ? 'danger' : 'warn')}${r.urgent && !r.solved_by ? ' ' + badge('Urgente', 'danger') : ''}` },
         { label: 'Turno', render: r => { const s = byId(DB.shifts, r.shift); return `${R.store(s.store)}<div class="small">${R.shift(s)}</div>`; } },
         { label: 'Descripción', render: r => `<span class="small">${esc(r.description)}</span>${r.solution ? `<div class="small" style="color:var(--ok)">${icon('check')} ${esc(r.solution)}</div>` : ''}` },
@@ -585,17 +633,17 @@ window.Views = (() => {
         { label: 'Estado', render: r => badge(r.status, r.status === 'Inactivo' ? 'danger' : undefined) }, { label: 'Último acceso', render: r => `<span class="muted small">${esc(r.last)}</span>` },
         { label: '', width: '130px', render: r => `<span class="row" style="gap:4px;justify-content:flex-end">${btn('', { kind: 'ghost', size: 'sm', icon: 'shield', act: 'reset-password', title: 'Restablecer contraseña', data: `data-id="${r.id}"` })}${btn('', { kind: 'ghost', size: 'sm', icon: 'edit', act: 'edit', data: `data-entity="users" data-id="${r.id}"`, title: 'Editar' })}${btn('', { kind: r.status === 'Inactivo' ? 'ghost' : 'ghost danger', size: 'sm', icon: r.status === 'Inactivo' ? 'check' : 'x', act: 'delete', data: `data-entity="users" data-id="${r.id}"`, title: r.status === 'Inactivo' ? 'Reactivar' : 'Desactivar' })}</span>` },
       ], DB.users)}</div>`;
-    return `${pageHead('Usuarios y roles', 'Quién accede a la intranet, con qué rol y sobre qué ámbito.', btn('Invitar usuario', { kind: 'primary', icon: 'mail', act: 'new', data: 'data-entity="users"' }), 'Administración')}
+    return `${pageHead('Usuarios y roles', '', btn('Invitar usuario', { kind: 'primary', icon: 'mail', act: 'new', data: 'data-entity="users"' }))}
       <div class="tabs">${[['usuarios', `Usuarios (${DB.users.length})`], ['roles', 'Roles y permisos']].map(([k, l]) => `<button class="tab ${tab === k ? 'active' : ''}" data-act="go" data-to="usuarios/${k}">${l}</button>`).join('')}</div><div class="fade-in">${body}</div>`;
   }
   function usuario(S, id, self = false) {
     const u = user(id); if (!u) return empty('Usuario no encontrado', '');
     const r = role(u.role), za = DB.zoneAssignments.filter(z => z.user === u.id);
     const reps = DB.reports.filter(x => x.reported_by === u.id);
-    return `${self ? pageHead('Mi perfil', 'Tus datos y lo que puedes hacer con tu rol.') : back('usuarios', 'Usuarios')}
+    return `${self ? pageHead('Mi perfil', '') : ''}
       <div class="grid g-main"><div class="stack"><div class="card card-pad"><div class="row" style="gap:16px;margin-bottom:24px">${avatar(u.name, 'lg')}<div><h2 style="font-size:20px">${esc(u.name)}</h2><div class="row small muted" style="margin-top:4px"><span class="dot" style="background:${r.color}"></span>${esc(r.name)} · @${esc(u.username)}</div></div><span class="spacer"></span>${btn('Editar', { icon: 'edit', act: 'edit', data: `data-entity="users" data-id="${u.id}"` })}</div>
         <dl class="dl"><dt>Email</dt><dd>${esc(u.email)}</dd><dt>Teléfono</dt><dd>${esc(u.phone)}</dd><dt>Ámbito</dt><dd>${userScope(u)}</dd><dt>Último acceso</dt><dd>${esc(u.last)}</dd></dl></div>
-        ${u.role === 'coord' ? `<div class="card"><div class="card-head"><div><h2>Zonas por campaña</h2><div class="small muted">zone_assignment</div></div></div>${DB.campaigns.map(c => { const zs = za.filter(z => z.campaign === c.id); return `<div class="list-item"><div style="flex:1"><b class="small">${R.campaign(c.id)}</b><div class="small muted">${zs.map(z => R.zone(z.zone)).join(', ') || 'Sin zonas'}</div></div>${isRole('admin') ? btn('', { kind: 'ghost', size: 'sm', icon: 'edit', act: 'go', data: `data-to="campanas/${c.id}/coordinacion"` }) : ''}</div>`; }).join('')}</div>
+        ${u.role === 'coord' ? `<div class="card"><div class="card-head"><h2>Zonas por campaña</h2></div>${DB.campaigns.map(c => { const zs = za.filter(z => z.campaign === c.id); return `<div class="list-item"><div style="flex:1"><b class="small">${R.campaign(c.id)}</b><div class="small muted">${zs.map(z => R.zone(z.zone)).join(', ') || 'Sin zonas'}</div></div>${isRole('admin') ? btn('', { kind: 'ghost', size: 'sm', icon: 'edit', act: 'go', data: `data-to="campanas/${c.id}/coordinacion"` }) : ''}</div>`; }).join('')}</div>
           <div class="card"><div class="card-head"><h2>Colaboradores asignados</h2></div>${DB.collabs.filter(c => c.coords.includes(u.id)).map(c => `<div class="list-item">${avatar(c.name, 'sm')}${R.collab(c.id)}</div>`).join('') || '<div class="card-pad small muted">Ninguno.</div>'}</div>` : ''}
         ${reps.length ? `<div class="card"><div class="card-head"><h2>Incidencias registradas</h2></div>${reps.map(x => `<div class="list-item">${badge(rtype(x.type).name, x.solved_by ? 'ok' : 'danger')}<span class="small" style="flex:1">${esc(x.description)}</span>${R.shift(byId(DB.shifts, x.shift))}</div>`).join('')}</div>` : ''}</div>
       <div class="card card-pad"><h2 style="margin-bottom:6px">Permisos del rol</h2><div class="small muted" style="margin-bottom:14px">${esc(r.desc)}</div>${DB.permissions.map(([k, l]) => { const ok = DB.rolePerms[u.role].includes(k); return `<div class="row small" style="padding:6px 0;${ok ? '' : 'color:var(--text-3)'}">${icon(ok ? 'check' : 'x')}${esc(l)}</div>`; }).join('')}</div></div>`;
@@ -603,7 +651,31 @@ window.Views = (() => {
   const perfil = S => usuario(S, S.user.id, true);
 
   /* ---------- Catálogos ---------- */
-  function catalogos(S, tab = 'zonas') {
+  function catalogOverview() {
+    const activeStores = DB.stores.filter(s => !s.archived).length;
+    const storesWithoutZone = DB.stores.filter(s => !s.archived && !s.zone).length;
+    const pendingCollabs = DB.collabs.filter(c => c.status !== 'Validado').length;
+    const purgeVols = DB.volunteers.filter(toPurge).length;
+    const sections = [
+      { to: 'tiendas', icon: 'store', title: 'Tiendas', count: `${activeStores} tiendas`, alert: storesWithoutZone ? `${storesWithoutZone} sin zona` : '' },
+      { to: 'colaboradores', icon: 'building', title: 'Colaboradores', count: `${DB.collabs.length} entidades`, alert: pendingCollabs ? `${pendingCollabs} por validar` : '' },
+      { to: 'voluntarios', icon: 'heart', title: 'Voluntarios', count: `${DB.volunteers.length} voluntarios`, alert: purgeVols ? `${purgeVols} propuestos para baja` : '' },
+      { to: 'catalogos/zonas', icon: 'map', title: 'Zonas', count: `${DB.zones.filter(z => !z.archived).length} zonas` },
+      { to: 'catalogos/localidades', icon: 'pin', title: 'Localidades', count: `${DB.localities.filter(l => !l.archived).length} localidades` },
+      { to: 'catalogos/cadenas', icon: 'link', title: 'Cadenas', count: `${DB.chains.filter(c => !c.archived).length} cadenas` },
+      { to: 'catalogos/tipos', icon: 'flag', title: 'Tipos de campaña', count: `${DB.campaignTypes.filter(t => !t.archived).length} tipos` },
+      { to: 'catalogos/incidencias', icon: 'alert', title: 'Tipos de incidencia', count: `${DB.reportTypes.filter(t => !t.archived).length} tipos` },
+    ];
+    return `${pageHead('Catálogo', '')}
+      <div class="grid g-3">${sections.map(section => `<button type="button" class="card hover card-pad catalog-card" data-act="go" data-to="${section.to}">
+        <div class="row" style="width:100%;margin-bottom:14px">${iconBox(section.icon)}<span class="spacer"></span>${section.alert ? badge(section.alert, 'warn') : ''}<span class="muted">${icon('chev')}</span></div>
+        <h2>${section.title}</h2>
+        <div class="small muted" style="margin-top:4px">${section.count}</div>
+      </button>`).join('')}</div>`;
+  }
+
+  function catalogos(S, tab) {
+    if (!tab && isRole('admin')) return catalogOverview();
     const T = {
       zonas: ['Zonas', 'zones', [{ label: 'Zona', render: r => R.zone(r.id) }, { label: 'Código', render: r => `<code>${esc(r.code)}</code>` }, { label: 'Tiendas', render: r => DB.stores.filter(s => s.zone === r.id).length }, { label: `Coordinación ${activeCampaign().code}`, render: r => coordsOfZone(r.id).map(R.user).join(', ') || '<span class="faint small">Sin asignar</span>' }]],
       localidades: ['Localidades', 'localities', [{ label: 'Localidad', render: r => R.loc(r.id) }, { label: 'Código postal', render: r => esc(r.postal_code) }, { label: 'Tiendas', render: r => DB.stores.filter(s => s.locality === r.id).length }, { label: 'Colaboradores', render: r => DB.collabs.filter(c => c.locality === r.id).length }]],
@@ -613,9 +685,10 @@ window.Views = (() => {
       solicitudes: [`Solicitudes${DB.catalogRequests.filter(r => r.status === 'Pendiente').length ? ` (${DB.catalogRequests.filter(r => r.status === 'Pendiente').length})` : ''}`, null, []],
     };
     const [title, entity, cols] = T[tab] || T.zonas, showArchived = S.f.archived === '1';
-    return `${pageHead(tab === 'solicitudes' ? 'Solicitudes' : 'Catálogos', tab === 'solicitudes' ? 'Peticiones de coordinación para dar de alta localidades o zonas.' : 'Datos maestros que se usan en el resto de la aplicación. Se eligen siempre de una lista, nunca como texto libre.', entity ? btn('Añadir', { kind: 'primary', icon: 'plus', act: 'new', data: `data-entity="${entity}"` }) : '', 'Administración')}
+    const items = entity ? DB[entity].filter(r => showArchived || !r.archived) : [];
+    return `${pageHead(tab === 'solicitudes' ? 'Solicitudes' : title, '', entity ? btn('Añadir', { kind: 'primary', icon: 'plus', act: 'new', data: `data-entity="${entity}"` }) : '')}
       ${isRole('admin') ? '' : `<div class="tabs">${Object.entries(T).map(([k, [l]]) => `<button class="tab ${(T[tab] ? tab : 'zonas') === k ? 'active' : ''}" data-act="go" data-to="catalogos/${k}">${l}</button>`).join('')}</div>`}
-      ${entity ? `<div class="card fade-in"><div class="toolbar"><span class="small muted">Los elementos no se borran: se archivan y dejan de aparecer en las listas.</span><span class="spacer"></span><label class="row small"><input type="checkbox" class="check" data-act="toggle-archived" ${showArchived ? 'checked' : ''}>Ver archivados</label></div>${table([...cols.map((col, i) => i ? col : { ...col, render: r => col.render(r) + (r.archived ? ' ' + badge('Archivado') : '') }), { label: '', width: '110px', render: r => r.archived ? btn('Restaurar', { size: 'sm', act: 'restore-catalog', data: `data-entity="${entity}" data-id="${r.id}"` }) : rowActions(entity, r.id) }], DB[entity].filter(r => showArchived || !r.archived))}</div>`
+      ${entity ? `<div class="card fade-in"><div class="toolbar"><label class="row small"><input type="checkbox" class="check" data-act="toggle-archived" ${showArchived ? 'checked' : ''}>Ver archivados</label><span class="spacer"></span><span class="small muted">${items.length} ${items.length === 1 ? 'registro' : 'registros'}</span></div>${table([...cols.map((col, i) => i ? col : { ...col, render: r => col.render(r) + (r.archived ? ' ' + badge('Archivado') : '') }), { label: '', width: '110px', render: r => r.archived ? btn('Restaurar', { size: 'sm', act: 'restore-catalog', data: `data-entity="${entity}" data-id="${r.id}"` }) : rowActions(entity, r.id) }], items)}</div>`
         : `<div class="card fade-in">${DB.catalogRequests.length ? DB.catalogRequests.slice().reverse().map(r => `<div class="list-item">${iconBox(r.kind === 'zone' ? 'map' : 'pin')}<div style="flex:1"><b class="small">${r.kind === 'zone' ? 'Zona' : 'Localidad'} «${esc(r.name)}»${r.postal_code ? ` · CP ${esc(r.postal_code)}` : ''}</b><div class="small muted">${R.user(r.by)} · ${fmtDate(r.date)}${r.note ? ` · «${esc(r.note)}»` : ''}</div></div>
           ${r.status === 'Pendiente' ? btn('Rechazar', { size: 'sm', act: 'review-catalog', data: `data-id="${r.id}" data-ok=""` }) + btn('Crear', { kind: 'primary', size: 'sm', icon: 'check', act: 'review-catalog', data: `data-id="${r.id}" data-ok="1"` }) : badge(r.status, r.status === 'Aceptada' ? 'ok' : '')}</div>`).join('') : empty('Sin solicitudes', 'Coordinación no ha pedido localidades ni zonas nuevas.')}</div>`}`;
   }
@@ -623,16 +696,16 @@ window.Views = (() => {
   function configuracion() {
     const st = DB.settings;
     const f = (k, l, t = 'text', h = '') => `<div class="field"><label>${l}</label><input class="input" name="${k}" type="${t}" value="${esc(st[k])}">${h ? `<span class="hint">${h}</span>` : ''}</div>`;
-    return `${pageHead('Configuración', 'Reglas por defecto de turnos y depuración de voluntarios.', btn('Ir a catálogos', { icon: 'list', act: 'go', data: 'data-to="catalogos"' }), 'Administración')}
+    return `${pageHead('Configuración', '', btn('Ir a catálogos', { icon: 'list', act: 'go', data: 'data-to="catalogos"' }))}
       <div class="card" style="max-width:720px"><div class="card-head"><h2>Turnos por defecto</h2></div><div class="card-pad"><form id="settings-form" class="form-grid">
-          ${f('morningEnd', 'Fin del turno de mañana', 'time', 'Empieza a la apertura de la tienda (schedule)')}${f('afternoonStart', 'Inicio del turno de tarde', 'time', 'Termina al cierre de la tienda')}
+          ${f('morningEnd', 'Fin del turno de mañana', 'time', 'Empieza a la apertura de la tienda')}${f('afternoonStart', 'Inicio del turno de tarde', 'time', 'Termina al cierre de la tienda')}
           ${f('baseCapacity', 'Personas por turno', 'number')}${f('twoLinesCapacity', 'Con dos líneas de caja', 'number')}
           ${f('inactiveCampaigns', 'Proponer baja tras… campañas sin participar', 'number', 'La baja la confirma el responsable de cada colaborador (o Administración)')}
         </form><div class="row" style="margin-top:16px;justify-content:flex-end">${btn('Guardar cambios', { kind: 'primary', act: 'save-settings' })}</div></div></div>`;
   }
 
   function tutoriales() {
-    return `${pageHead('Tutoriales', 'Guías breves que te muestran qué puedes hacer en cada pantalla.', btn('Probar el tutorial de esta vista', { kind: 'primary', act: 'tutorial' }), 'Ayuda')}
+    return `${pageHead('Tutoriales', '', btn('Probar el tutorial de esta vista', { kind: 'primary', act: 'tutorial' }))}
       <div class="tutorial-cards">
         <section class="card card-pad tutorial-intro"><div class="row" style="margin-bottom:12px;color:var(--brand)">${icon('help')}<h2>Inicia una guía desde cualquier pantalla</h2></div>
           <p class="muted">Pulsa el icono de pregunta de la barra superior para abrir el tutorial de la vista en la que estás. Cada pantalla tiene un recorrido propio y solo incluye los pasos que necesita.</p></section>
@@ -643,6 +716,6 @@ window.Views = (() => {
       </div>`;
   }
 
-  return { bind: S => { CS = S; }, historico, inicio, campanas, campana, tiendas, tienda, zona, localidad, cadena, turnos, colaboradores, colaborador, grupos, grupo, voluntarios, voluntario, incidencias, usuarios, usuario, perfil, catalogos, configuracion,
+  return { bind: S => { CS = S; }, historico, inicio, campanaActual, campanas, campana, tiendas, tienda, zona, localidad, cadena, turnos, colaboradores, colaborador, grupos, grupo, voluntarios, voluntario, incidencias, usuarios, usuario, perfil, catalogos, configuracion,
     tutoriales, helpers: { leadsGroup, collaboratorShifts, catalogTabs, vName, anonV, canViewVolunteer, exportBtn, auditCard, SEQ, globalId, volShifts, hasAdult, overlaps, memberClashes, COLLAB_STATUSES, COLLAB_FIELDS, collabPart, linkCollab, asgPeople, asgIcon, stats, STORE_FIELDS, activeCampaigns, R, gsize, byId, filled, coverage, can, role, chain, zone, loc, scope, toPurge, missed, asgText, activeCampaign, iconBox, storeSub, zonesOf, part } };
 })();

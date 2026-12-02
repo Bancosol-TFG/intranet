@@ -28,6 +28,7 @@ window.UI = (() => {
     sidebar: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
     help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01"/>', expand: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
     alert: '<path d="M12 3 2 20h20zM12 10v4M12 17h.01"/>', heart: '<path d="M12 20s-7-4.5-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.5-9 9-9 9z"/>',
+    bancosol: '<path d="M2.5 18.5h19" stroke-width="1.5"/><path fill="currentColor" stroke="none" d="M9.6 15.5h4.8c-.2 1.7-1.1 2.6-2.4 2.6s-2.2-.9-2.4-2.6z"/><path fill="currentColor" stroke="none" d="M3.2 9.4c1.3.4 2.5 1.2 3.3 2.1.7-.7 1.8-.9 2.7-.3.5.3.8.9.8 1.5l1.1.7-1.3.4c-.4.9-1.3 1.5-2.4 1.6-1.8.1-3.3-.9-3.9-2.5-.3-.9-.5-2.1-.3-3.5z"/><path d="M6.4 15.2 5.9 18.4M7.7 15.2 8.4 18.4" stroke-width="1.2"/><path fill="currentColor" stroke="none" d="M20.8 9.4c-1.3.4-2.5 1.2-3.3 2.1-.7-.7-1.8-.9-2.7-.3-.5.3-.8.9-.8 1.5l-1.1.7 1.3.4c.4.9 1.3 1.5 2.4 1.6 1.8.1 3.3-.9 3.9-2.5.3-.9.5-2.1.3-3.5z"/><path d="M17.6 15.2 18.1 18.4M16.3 15.2 15.6 18.4" stroke-width="1.2"/>',
   };
   const icon = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24">${paths[n] || ''}</svg>`;
 

@@ -148,7 +148,7 @@
       { selector: '.fade-in .row', title: 'Continúa con el asistente', text: 'Usa los controles al final para avanzar o volver a la etapa anterior.' },
     ],
   };
-  const S = { user: null, f: {}, menu: false, theme: (() => { try { return localStorage.getItem('bs-theme') || 'light'; } catch { return 'light'; } })() };
+  const S = { user: null, f: {}, menu: false, catalogOpen: false, campaignNavOpen: false, theme: (() => { try { return localStorage.getItem('bs-theme') || 'light'; } catch { return 'light'; } })() };
   /* La sesión dura mientras la pestaña esté abierta: recargar no pide login; cerrar la pestaña o salir sí. */
   function saveSession(id) { try { if (id) sessionStorage.setItem('bs-user', String(id)); else sessionStorage.removeItem('bs-user'); } catch {} }
   try { const id = Number(sessionStorage.getItem('bs-user')); if (id) S.user = DB.users.find(u => u.id === id && u.status !== 'Inactivo') || null; } catch {}
@@ -162,7 +162,7 @@
   const AC = () => Views.helpers.activeCampaign().id;
   const NAV = [
     { k: 'inicio', l: 'Inicio', i: 'home', roles: 'admin coord rcol rtienda' },
-    { k: 'c-resumen', l: 'Resumen', i: 'flag', roles: 'admin coord', group: 'Campaña actual', to: () => `campanas/${AC()}` },
+    { k: 'c-resumen', l: 'Resumen', i: 'flag', roles: 'admin coord', group: 'Campaña actual', to: () => `campanas/${AC()}/resumen` },
     { k: 'c-tiendas', l: 'Tiendas participantes', i: 'store', roles: 'admin coord', group: 'Campaña actual', to: () => `campanas/${AC()}/tiendas` },
     { k: 'c-coordinacion', l: 'Coordinación', i: 'map', roles: 'admin coord', group: 'Campaña actual', to: () => `campanas/${AC()}/coordinacion` },
     { k: 'c-colaboradores', l: 'Colaboradores', i: 'building', roles: 'admin coord', group: 'Campaña actual', to: () => `campanas/${AC()}/colaboradores` },
@@ -171,7 +171,7 @@
     { k: 'incidencias', l: 'Incidencias', i: 'alert', roles: 'admin coord rcol rtienda', group: 'Campaña actual', count: () => { const ids = new Set(scope.shifts(S, Views.helpers.activeCampaign().id).map(s => s.id)); return DB.reports.filter(r => ids.has(r.shift) && !r.solved_by).length; } },
     { k: 'entidad', l: 'Mi entidad', i: 'building', roles: 'rcol', group: 'Campaña actual' },
     { k: 'voluntarios', l: 'Mis voluntarios', i: 'heart', roles: 'rcol', group: 'Campaña actual' },
-    { k: 'catalogos', l: 'Catálogo', i: 'list', roles: 'admin', group: 'Administración', to: () => 'tiendas' },
+    { k: 'catalogos', l: 'Catálogo', i: 'list', roles: 'admin', group: 'Administración' },
     { k: 'campanas', l: 'Campañas', i: 'cal', roles: 'admin coord', group: 'Administración' },
     { k: 'k-solicitudes', l: 'Solicitudes', i: 'file', roles: 'admin', group: 'Administración', to: () => 'catalogos/solicitudes', count: () => DB.catalogRequests.filter(r => r.status === 'Pendiente').length },
     { k: 'historico', l: 'Histórico', i: 'clock', roles: 'admin', group: 'Administración' },
@@ -180,9 +180,19 @@
     { k: 'flujos', l: 'Flujos de trabajo', i: 'route', roles: 'admin coord rcol rtienda', group: 'Ayuda' },
     { k: 'tutoriales', l: 'Tutoriales', i: 'help', roles: 'admin coord rcol rtienda', group: 'Ayuda' },
   ];
-  const DETAIL = { tiendas: 'admin coord', colaboradores: 'admin coord', voluntarios: 'admin coord rcol', tienda: 'admin coord rcol', zona: 'admin coord', localidad: 'admin coord', cadena: 'admin coord', grupo: 'admin coord rcol rtienda', voluntario: 'admin coord rcol', usuario: 'admin', importar: 'admin', perfil: 'admin coord rcol rtienda' };
+  const CATALOG_ITEMS = [
+    { k: 'cat-tiendas', l: 'Tiendas', i: 'store', to: 'tiendas', pages: ['tiendas', 'tienda', 'importar'] },
+    { k: 'cat-colaboradores', l: 'Colaboradores', i: 'building', to: 'colaboradores', pages: ['colaboradores'] },
+    { k: 'cat-voluntarios', l: 'Voluntarios', i: 'heart', to: 'voluntarios', pages: ['voluntarios', 'voluntario'] },
+    { k: 'cat-zonas', l: 'Zonas', i: 'map', to: 'catalogos/zonas', pages: ['zona'] },
+    { k: 'cat-localidades', l: 'Localidades', i: 'pin', to: 'catalogos/localidades', pages: ['localidad'] },
+    { k: 'cat-cadenas', l: 'Cadenas', i: 'link', to: 'catalogos/cadenas', pages: ['cadena'] },
+    { k: 'cat-tipos', l: 'Tipos de campaña', i: 'flag', to: 'catalogos/tipos', pages: [] },
+    { k: 'cat-incidencias', l: 'Tipos de incidencia', i: 'alert', to: 'catalogos/incidencias', pages: [] },
+  ];
+  const DETAIL = { 'campana-actual': 'admin coord rcol rtienda', tiendas: 'admin coord', colaboradores: 'admin coord', voluntarios: 'admin coord rcol', tienda: 'admin coord rcol', zona: 'admin coord', localidad: 'admin coord', cadena: 'admin coord', grupo: 'admin coord rcol rtienda', voluntario: 'admin coord rcol', usuario: 'admin', importar: 'admin', perfil: 'admin coord rcol rtienda' };
   const allowed = k => (DETAIL[k] || NAV.find(n => n.k === k)?.roles || '').split(' ').includes(S.user.role);
-  const TITLES = { ...Object.fromEntries(NAV.map(n => [n.k, n.l])), catalogos: 'Catálogo', tiendas: 'Tiendas', colaboradores: 'Colaboradores', voluntarios: 'Voluntarios', perfil: 'Mi perfil', importar: 'Importar tiendas', tienda: 'Tiendas', zona: 'Zonas', localidad: 'Localidades', cadena: 'Cadenas', grupo: 'Grupos', voluntario: 'Voluntarios', usuario: 'Usuarios' };
+  const TITLES = { ...Object.fromEntries(NAV.map(n => [n.k, n.l])), 'campana-actual': 'Campaña actual', catalogos: 'Catálogo', tiendas: 'Tiendas', colaboradores: 'Colaboradores', voluntarios: 'Voluntarios', perfil: 'Mi perfil', importar: 'Importar tiendas', tienda: 'Tiendas', zona: 'Zonas', localidad: 'Localidades', cadena: 'Cadenas', grupo: 'Grupos', voluntario: 'Voluntarios', usuario: 'Usuarios' };
   const PARENT = { tienda: 'tiendas', zona: 'catalogos/zonas', localidad: 'catalogos/localidades', cadena: 'catalogos/cadenas', grupo: 'grupos', voluntario: 'voluntarios', usuario: 'usuarios' };
 
   /* ---------- Esquemas de formulario: relaciones siempre como selector de objetos ---------- */
@@ -415,7 +425,7 @@
   function login() {
     const demo = [[1, 'Configura campañas, importa tiendas, valida colaboradores y gestiona catálogos y usuarios.'], [2, 'Coordina sus zonas en la campaña y asigna turnos a sus colaboradores.'], [4, 'Gestiona los voluntarios y grupos de la Universidad y sus tiendas.'], [5, 'Líder del grupo UMA-02: consulta sus turnos y registra incidencias.']];
     app.innerHTML = `<div class="login">
-      <div class="login-art"><div class="brand" style="padding:0;color:#fff"><span class="brand-mark" style="background:rgba(255,255,255,.2)">${icon('heart')}</span>BANCOSOL</div>
+      <div class="login-art"><div class="brand" style="padding:0;color:#fff"><span class="brand-mark" style="background:rgba(255,255,255,.2)">${icon('bancosol')}</span>BANCOSOL</div>
         <div><h2>Organiza el voluntariado de cada recogida, sin hojas de cálculo.</h2><p style="opacity:.85;max-width:420px">Tiendas, colaboradores, grupos y turnos en un único lugar para todo el equipo.</p></div>
         <div class="small" style="opacity:.7">Prototipo de diseño · datos de ejemplo</div></div>
       <div class="login-form"><div><h1>Iniciar sesión</h1><p class="muted">Los voluntarios no necesitan cuenta: los gestiona su entidad.</p>
@@ -426,34 +436,75 @@
       </div></div></div>`;
   }
 
-  const isAdminCat = p => S.user?.role === 'admin' && ['tiendas', 'colaboradores', 'voluntarios', 'catalogos'].includes(p) && !(p === 'catalogos' && route().a === 'solicitudes');
+  const activeCatalogItem = (page, a) => {
+    const fullRoute = [page, a].filter(Boolean).join('/');
+    return CATALOG_ITEMS.find(item => item.to === fullRoute || item.pages.includes(page)) || null;
+  };
+  function buildBreadcrumbs(page, a, b, sub) {
+    const sep = icon('chev');
+    const linkCrumb = (to, label) => `<a href="#/${to}" data-act="go" data-to="${to}">${esc(label)}</a>`;
+    const currentCrumb = label => `<b aria-current="page">${esc(label)}</b>`;
+    const campaign = Views.helpers.activeCampaign();
+    if (['turnos', 'grupos', 'incidencias'].includes(page) || (S.user.role === 'rcol' && ['entidad', 'voluntarios'].includes(page))) {
+      const pageLabel = page === 'grupos' && S.user.role === 'rtienda' ? 'Mis grupos' : page === 'voluntarios' ? 'Mis voluntarios' : TITLES[page];
+      return `${linkCrumb('campana-actual', campaign.name)}${sep}${currentCrumb(pageLabel)}`;
+    }
+    if (page === 'campanas' && String(a) === String(campaign.id) && allowed('campanas')) {
+      const tabLabels = { resumen: 'Resumen', tiendas: 'Tiendas participantes', listados: 'Tiendas participantes', coordinacion: 'Coordinación', equipo: 'Coordinación', colaboradores: 'Colaboradores' };
+      const tabLabel = tabLabels[b || 'resumen'];
+      if (tabLabel) return `${linkCrumb('campana-actual', campaign.name)}${sep}${currentCrumb(tabLabel)}`;
+    }
+    if (S.user.role === 'admin') {
+      const catalogItem = activeCatalogItem(page, a);
+      if (catalogItem) {
+        if (page === 'importar') return `${linkCrumb('catalogos', 'Catálogo')}${sep}${linkCrumb('tiendas', 'Tiendas')}${sep}${currentCrumb('Importar tiendas')}`;
+        if (sub) return `${linkCrumb('catalogos', 'Catálogo')}${sep}${linkCrumb(catalogItem.to, catalogItem.l)}${sep}${currentCrumb(sub)}`;
+        return `${linkCrumb('catalogos', 'Catálogo')}${sep}${currentCrumb(catalogItem.l)}`;
+      }
+    }
+    if (!sub) return '';
+    const catalogDetail = ['zona', 'localidad', 'cadena'].includes(page);
+    const parent = catalogDetail ? (allowed('catalogos') ? PARENT[page] : 'tiendas') : PARENT[page] && allowed(PARENT[page].split('/')[0]) ? PARENT[page] : page;
+    const parentTitle = catalogDetail && parent === 'tiendas' ? 'Tiendas' : page === 'grupo' && S.user.role === 'rtienda' ? 'Mis grupos' : TITLES[page];
+    return `${linkCrumb(parent, parentTitle)}${sep}${currentCrumb(sub)}`;
+  }
   function render() {
     if (!S.user) return login();
     Shifts.bind(S, render);
     let { page, a, b } = route();
     if (!allowed(page)) page = 'inicio';
     const V = Views;
-    const views = { inicio: () => V.inicio(S), campanas: () => a === 'nueva' ? CampaignWizard.view(S) : a ? V.campana(S, a, b) : V.campanas(S), tiendas: () => V.tiendas(S, a), tienda: () => V.tienda(S, a), zona: () => V.zona(S, a), localidad: () => V.localidad(S, a), cadena: () => V.cadena(S, a),
+    const views = { inicio: () => V.inicio(S), 'campana-actual': () => V.campanaActual(S), campanas: () => a === 'nueva' ? CampaignWizard.view(S) : a ? V.campana(S, a, b) : V.campanas(S), tiendas: () => V.tiendas(S, a), tienda: () => V.tienda(S, a), zona: () => V.zona(S, a), localidad: () => V.localidad(S, a), cadena: () => V.cadena(S, a),
       importar: () => Import.view(S), turnos: () => Shifts.view(S), colaboradores: () => a ? V.colaborador(S, a) : V.colaboradores(S), entidad: () => V.colaborador(S, S.user.collab),
       grupos: () => V.grupos(S), grupo: () => V.grupo(S, a), voluntarios: () => V.voluntarios(S), voluntario: () => V.voluntario(S, a), incidencias: () => V.incidencias(S),
       usuarios: () => V.usuarios(S, a), usuario: () => V.usuario(S, a), perfil: () => V.perfil(S), catalogos: () => V.catalogos(S, a), configuracion: () => V.configuracion(S), flujos: () => Flows.view(S), tutoriales: () => V.tutoriales(S), historico: () => V.historico(S) };
     const r = V.helpers.role(S.user.role), mine = NAV.filter(n => n.roles.includes(S.user.role));
     const here = [page, a, b].filter(Boolean).join('/'), exact = NAV.find(n => n.to?.() === here || (n.to && here.startsWith(n.to() + '/') && n.k.startsWith('k-') === false && n.k !== 'c-resumen'));
-    const active = isAdminCat(page) ? 'catalogos' : exact ? exact.k : NAV.some(n => n.k === page && !n.to) ? page : page === 'catalogos' ? (NAV.find(n => n.to?.() === here)?.k || 'catalogos') : (PARENT[page] || '').split('/')[0];
-    const navItem = n => { const c = n.count?.(), label = n.k === 'grupos' && S.user.role === 'rtienda' ? 'Mis grupos' : n.l; return `<button title="${label}" class="nav ${n.group === 'Campaña actual' ? 'sub' : ''} ${active === n.k ? 'active' : ''}" data-act="go" data-to="${n.to ? n.to() : n.k}">${icon(n.i)}<span class="lbl">${label}</span>${c ? `<span class="count">${c}</span>` : ''}</button>`; };
+    const catalogChild = S.user.role === 'admin' ? activeCatalogItem(page, a) : null;
+    const catalogExpanded = Boolean(S.catalogOpen);
+    const active = catalogChild ? catalogChild.k : exact ? exact.k : NAV.some(n => n.k === page && !n.to) ? page : page === 'catalogos' ? (NAV.find(n => n.to?.() === here)?.k || 'catalogos') : (PARENT[page] || '').split('/')[0];
+    const navItem = n => {
+      if (n.k === 'catalogos' && S.user.role === 'admin') {
+        const isRootActive = (page === 'catalogos' && !a) || (!catalogExpanded && Boolean(catalogChild));
+        const children = catalogExpanded ? `<div class="nav-tree nav-catalog-tree">${CATALOG_ITEMS.map(item => `<button title="${item.l}" class="nav sub ${active === item.k ? 'active' : ''}" data-act="go" data-to="${item.to}">${icon(item.i)}<span class="lbl">${item.l}</span></button>`).join('')}</div>` : '';
+        return `<div class="nav-group-row"><button title="${n.l}" class="nav ${isRootActive ? 'active' : ''}" data-act="open-catalog">${icon(n.i)}<span class="lbl">${n.l}</span></button><button type="button" class="nav-caret ${catalogExpanded ? 'open' : ''}" data-act="toggle-catalog" aria-label="${catalogExpanded ? 'Contraer catálogo' : 'Desplegar catálogo'}" aria-expanded="${catalogExpanded}">${icon('chev')}</button></div>${children}`;
+      }
+      const c = n.count?.(), label = n.k === 'grupos' && S.user.role === 'rtienda' ? 'Mis grupos' : n.l;
+      return `<button title="${label}" class="nav ${n.group === 'Campaña actual' ? 'sub' : ''} ${active === n.k ? 'active' : ''}" data-act="go" data-to="${n.to ? n.to() : n.k}">${icon(n.i)}<span class="lbl">${label}</span>${c ? `<span class="count">${c}</span>` : ''}</button>`;
+    };
     const groups = [...new Set(mine.map(n => n.group || 'General'))];
     const name = { campanas: () => a === 'nueva' ? 'Nueva campaña' : byId(DB.campaigns, a)?.name, colaboradores: () => byId(DB.collabs, a)?.name, tienda: () => byId(DB.stores, a)?.name, zona: () => byId(DB.zones, a)?.name, localidad: () => byId(DB.localities, a)?.name, cadena: () => byId(DB.chains, a)?.name, grupo: () => byId(DB.groups, a)?.code, voluntario: () => { const v = byId(DB.volunteers, a); return Views.helpers.canViewVolunteer(S, v) ? Views.helpers.vName(v) : 'Voluntario'; }, usuario: () => byId(DB.users, a)?.name }[page];
     const sub = a && name ? name() : '';
-    const parent = PARENT[page] && allowed(PARENT[page].split('/')[0]) ? PARENT[page] : page;
-    const campaignBreadcrumb = ['turnos', 'grupos', 'incidencias'].includes(page);
+    const breadcrumbsHtml = buildBreadcrumbs(page, a, b, sub);
     const focus = document.activeElement?.dataset?.filter, caret = document.activeElement?.selectionStart;
+    const isCampaignRootActive = page === 'campana-actual' || (!S.campaignNavOpen && ['c-resumen', 'c-tiendas', 'c-coordinacion', 'c-colaboradores', 'turnos', 'grupos', 'incidencias', 'entidad', 'voluntarios'].includes(active));
     app.innerHTML = `<div class="layout ${S.collapsed ? 'collapsed' : ''}">
-      <aside class="sidebar" id="sidebar"><div class="brand"><span class="brand-mark">${icon('heart')}</span><span class="lbl">BANCOSOL</span><button class="btn ghost icon sm side-toggle" data-act="collapse" title="${S.collapsed ? 'Mostrar' : 'Ocultar'} barra lateral">${icon('sidebar')}</button></div>
-        ${groups.map(g => `${g === 'General' || g === 'Campaña actual' ? '' : `<div class="nav-label">${g}</div>`}${g === 'Campaña actual' ? `<div class="nav-campaign"><b>${esc(V.helpers.activeCampaign().name)}</b>${badge(V.helpers.activeCampaign().status)}</div>` : ''}${(items => g === 'Campaña actual' ? `<div class="nav-tree">${items}</div>` : items)(mine.filter(n => (n.group || 'General') === g).map(navItem).join(''))}`).join('')}
+      <aside class="sidebar" id="sidebar"><div class="brand"><span class="brand-mark">${icon('bancosol')}</span><span class="lbl">BANCOSOL</span><button class="btn ghost icon sm side-toggle" data-act="collapse" title="${S.collapsed ? 'Mostrar' : 'Ocultar'} barra lateral">${icon('sidebar')}</button></div>
+        ${groups.map(g => `${g === 'General' || g === 'Campaña actual' ? '' : `<div class="nav-label">${g}</div>`}${g === 'Campaña actual' ? `<div class="nav-group-row nav-campaign-row"><button type="button" class="nav nav-campaign-head ${isCampaignRootActive ? 'active' : ''}" data-act="open-campaign-nav"><span class="nav-campaign-copy"><b class="lbl">${esc(V.helpers.activeCampaign().name)}</b>${badge(V.helpers.activeCampaign().status)}</span></button><button type="button" class="nav-caret ${S.campaignNavOpen ? 'open' : ''}" data-act="toggle-campaign-nav" aria-label="${S.campaignNavOpen ? 'Contraer campaña' : 'Desplegar campaña'}" aria-expanded="${S.campaignNavOpen}">${icon('chev')}</button></div>` : ''}${(items => g === 'Campaña actual' ? (S.campaignNavOpen ? `<div class="nav-tree">${items}</div>` : '') : items)(mine.filter(n => (n.group || 'General') === g).map(navItem).join(''))}`).join('')}
         </aside>
       <div class="main"><header class="topbar">
           <button class="btn ghost icon menu-toggle" data-act="side">${icon('menu')}</button>
-          ${campaignBreadcrumb ? `<nav class="crumbs" aria-label="Ruta de navegación">${S.user.role === 'admin' ? `<a href="#/campanas" data-act="go" data-to="campanas">Campañas</a>${icon('chev')}<a href="#/campanas/${AC()}" data-act="go" data-to="campanas/${AC()}">${esc(V.helpers.activeCampaign().name)}</a>` : `<span>Campañas</span>${icon('chev')}<span>${esc(V.helpers.activeCampaign().name)}</span>`}${icon('chev')}<b aria-current="page">${page === 'grupos' && S.user.role === 'rtienda' ? 'Mis grupos' : TITLES[page]}</b></nav>` : `<div class="crumbs"><a href="#/${parent}" data-act="go" data-to="${parent}">${TITLES[page]}</a>${sub ? `${icon('chev')}<b>${esc(sub)}</b>` : ''}</div>`}
+          ${breadcrumbsHtml ? `<nav class="crumbs" aria-label="Ruta de navegación">${breadcrumbsHtml}</nav>` : '<div class="crumbs"></div>'}
           <div class="search" data-act="palette">${icon('search')}Buscar…<kbd>Ctrl K</kbd></div>
           ${btn('', { kind: 'ghost', icon: 'help', act: 'tutorial', title: 'Tutorial de esta vista' })}
           ${Shifts.bell(S)}
@@ -462,7 +513,7 @@
             ${S.menu ? `<div class="menu"><div style="padding:8px 10px"><b>${esc(S.user.name)}</b><div class="small muted">${esc(S.user.email)}</div></div><hr>
               <button data-act="go" data-to="perfil">${icon('user')}Mi perfil</button><button data-act="go" data-to="flujos">${icon('route')}Flujos de trabajo</button>
               <button data-act="logout">${icon('users')}Cambiar de rol (demo)</button><hr><button data-act="logout" style="color:var(--danger)">${icon('logout')}Cerrar sesión</button></div>` : ''}</div>
-        </header><main class="content fade-in">${isAdminCat(page) ? V.helpers.catalogTabs(here) : ''}${views[page]()}</main></div></div>`;
+        </header><main class="content fade-in">${views[page]()}</main></div></div>`;
     if (focus) { const el = app.querySelector(`[data-filter="${focus}"]`); el?.focus(); if (el?.setSelectionRange && caret != null) el.setSelectionRange(caret, caret); }
     if (S.f.focus) app.querySelector('.shift.focus')?.scrollIntoView?.({ block: 'center' });
   }
@@ -591,6 +642,26 @@
     menu: () => { S.menu = !S.menu; render(); },
     theme: () => { S.theme = S.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = S.theme; try { localStorage.setItem('bs-theme', S.theme); } catch {} render(); },
     collapse: () => { S.collapsed = !S.collapsed; try { localStorage.setItem('bs-side', S.collapsed ? '1' : ''); } catch {} render(); },
+    'open-catalog': () => {
+      const { page, a } = route();
+      if (page === 'catalogos' && !a) { S.catalogOpen = !S.catalogOpen; return render(); }
+      go('catalogos');
+    },
+    'toggle-catalog': () => {
+      S.catalogOpen = !S.catalogOpen;
+      render();
+    },
+    'open-campaign-nav': () => {
+      if (route().page === 'campana-actual') {
+        S.campaignNavOpen = !S.campaignNavOpen;
+        return render();
+      }
+      go('campana-actual');
+    },
+    'toggle-campaign-nav': () => {
+      S.campaignNavOpen = !S.campaignNavOpen;
+      render();
+    },
     side: () => document.getElementById('sidebar').classList.toggle('open'),
     'perm-edit': () => confirm('Advertencia: edición de permisos', 'Cambiar permisos afecta a todos los usuarios de cada rol y puede comprometer la seguridad y el funcionamiento del sistema. Continúa solo si sabes exactamente qué cambios vas a realizar.', () => {
       close();
