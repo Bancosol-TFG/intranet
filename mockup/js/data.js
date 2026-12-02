@@ -174,6 +174,10 @@ window.DB = (() => {
   localities.forEach(l => { l.aliases = []; });
   const collabRequests = [{ id: 1, collab: 3, by: 6, date: '2026-11-09', changes: { address: 'Plaza Al-Ándalus, 3', capacity: 25 }, note: 'Nos hemos mudado de edificio y este año somos más.', status: 'Pendiente' }];
   const storeRequests = [{ id: 1, store: 2, by: 2, date: '2026-11-10', changes: { address: 'C/ Camino de Suárez, 24', checkout_shelfs: 2 }, note: 'Han ampliado la tienda y la entrada ahora está en el 24.', status: 'Pendiente' }];
-  return { audit, catalogRequests, collabRequests, notifications, importHistory, storeRequests, roles, permissions, rolePerms, zones, localities, chains, campaignTypes, reportTypes, users, stores, schedules, scheduleExceptions, collabs, contacts, volunteers, groups,
+  const chainRequests = [
+    { id: 1, chain: 4, by: 3, date: '2026-11-08', changes: { close: '22:00' }, note: 'El horario de cierre se amplía durante la campaña.', status: 'Pendiente' },
+    { id: 2, chain: 5, by: 6, date: '2026-11-07', changes: { code: 'ECI-01' }, note: 'Proponen un código común para identificar sus centros.', status: 'Pendiente' },
+  ];
+  return { audit, catalogRequests, chainRequests, collabRequests, notifications, importHistory, storeRequests, roles, permissions, rolePerms, zones, localities, chains, campaignTypes, reportTypes, users, stores, schedules, scheduleExceptions, collabs, contacts, volunteers, groups,
     campaigns, zoneAssignments, collabParticipation, history, shifts, reports, activity, importTemplates, settings };
 })();

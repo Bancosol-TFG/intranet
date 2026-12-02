@@ -25,17 +25,25 @@
     { k: 'incidencias', l: 'Incidencias', i: 'alert', roles: 'admin coord rcol rtienda', group: 'Campaña actual', count: () => { const ids = new Set(scope.shifts(S, Views.helpers.activeCampaign().id).map(s => s.id)); return DB.reports.filter(r => ids.has(r.shift) && !r.solved_by).length; } },
     { k: 'entidad', l: 'Mi entidad', i: 'building', roles: 'rcol', group: 'Campaña actual' },
     { k: 'voluntarios', l: 'Mis voluntarios', i: 'heart', roles: 'rcol', group: 'Campaña actual' },
-    { k: 'catalogos', l: 'Catálogo', i: 'list', roles: 'admin', group: 'Administración', to: () => 'tiendas' },
+    { k: 'cat-tiendas', l: 'Tiendas', i: 'store', roles: 'admin coord', group: 'Catálogo', to: () => 'tiendas' },
+    { k: 'cat-colaboradores', l: 'Colaboradores', i: 'building', roles: 'admin coord', group: 'Catálogo', to: () => 'colaboradores' },
+    { k: 'cat-voluntarios', l: 'Voluntarios', i: 'heart', roles: 'admin coord', group: 'Catálogo', to: () => 'voluntarios' },
+    { k: 'cat-zonas', l: 'Zonas', i: 'map', roles: 'admin coord', group: 'Catálogo', to: () => 'catalogos/zonas' },
+    { k: 'cat-localidades', l: 'Localidades', i: 'pin', roles: 'admin coord', group: 'Catálogo', to: () => 'catalogos/localidades' },
+    { k: 'cat-cadenas', l: 'Cadenas', i: 'building', roles: 'admin coord', group: 'Catálogo', to: () => 'catalogos/cadenas' },
+    { k: 'cat-tipos', l: 'Tipos de campaña', i: 'flag', roles: 'admin coord', group: 'Catálogo', to: () => 'catalogos/tipos' },
+    { k: 'cat-incidencias', l: 'Tipos de incidencia', i: 'alert', roles: 'admin coord', group: 'Catálogo', to: () => 'catalogos/incidencias' },
     { k: 'campanas', l: 'Campañas', i: 'cal', roles: 'admin coord', group: 'Administración' },
-    { k: 'solicitudes-cambio', l: 'Solicitudes', i: 'file', roles: 'admin', group: 'Administración', to: () => 'solicitudes-cambio/tiendas', count: () => DB.storeRequests.filter(r => r.status === 'Pendiente').length },
-    { k: 'usuarios', l: 'Usuarios y roles', i: 'shield', roles: 'admin', group: 'Administración' },
+    { k: 'solicitudes-cambio', l: 'Solicitudes', i: 'file', roles: 'admin', group: 'Administración', to: () => 'solicitudes-cambio/todos', count: () => [...DB.storeRequests, ...DB.collabRequests, ...DB.chainRequests].filter(r => r.status === 'Pendiente').length },
+    { k: 'usuarios', l: 'Usuarios', i: 'users', roles: 'admin', group: 'Administración', to: () => 'usuarios' },
+    { k: 'roles', l: 'Roles', i: 'shield', roles: 'admin', group: 'Administración', to: () => 'usuarios/roles' },
     { k: 'configuracion', l: 'Configuración', i: 'cog', roles: 'admin', group: 'Administración' },
     { k: 'flujos', l: 'Flujos de trabajo', i: 'route', roles: 'admin coord rcol rtienda', group: 'Ayuda' },
   ];
-  const DETAIL = { tiendas: 'admin coord', colaboradores: 'admin coord', voluntarios: 'admin coord rcol', tienda: 'admin coord rcol', zona: 'admin coord', localidad: 'admin coord', cadena: 'admin coord', grupo: 'admin coord rcol rtienda', voluntario: 'admin coord rcol', usuario: 'admin', importar: 'admin', perfil: 'admin coord rcol rtienda' };
+  const DETAIL = { tiendas: 'admin coord', colaboradores: 'admin coord', voluntarios: 'admin coord rcol', catalogos: 'admin coord', tienda: 'admin coord rcol', zona: 'admin coord', localidad: 'admin coord', cadena: 'admin coord', grupo: 'admin coord rcol rtienda', voluntario: 'admin coord rcol', usuario: 'admin', importar: 'admin', perfil: 'admin coord rcol rtienda' };
   const allowed = k => (DETAIL[k] || NAV.find(n => n.k === k)?.roles || '').split(' ').includes(S.user.role);
-  const TITLES = { ...Object.fromEntries(NAV.map(n => [n.k, n.l])), catalogos: 'Catálogo', tiendas: 'Tiendas', colaboradores: 'Colaboradores', voluntarios: 'Voluntarios', perfil: 'Mi perfil', importar: 'Importar tiendas', tienda: 'Tiendas', zona: 'Zonas', localidad: 'Localidades', cadena: 'Cadenas', grupo: 'Grupos', voluntario: 'Voluntarios', usuario: 'Usuarios' };
-  const PARENT = { tienda: 'tiendas', zona: 'catalogos/zonas', localidad: 'catalogos/localidades', cadena: 'catalogos/cadenas', grupo: 'grupos', voluntario: 'voluntarios', usuario: 'usuarios' };
+  const TITLES = { ...Object.fromEntries(NAV.map(n => [n.k, n.l])), catalogos: 'Catálogo', tiendas: 'Tiendas', colaboradores: 'Colaboradores', voluntarios: 'Voluntarios', perfil: 'Mi perfil', importar: 'Importar tiendas', tienda: 'Tiendas', zona: 'Zonas', localidad: 'Localidades', cadena: 'Cadenas', grupo: 'Grupos', voluntario: 'Voluntarios', usuario: 'Usuarios', roles: 'Roles y permisos' };
+  const PARENT = { roles: 'usuarios', tienda: 'tiendas', zona: 'catalogos/zonas', localidad: 'catalogos/localidades', cadena: 'catalogos/cadenas', grupo: 'grupos', voluntario: 'voluntarios', usuario: 'usuarios' };
 
   /* ---------- Esquemas de formulario: relaciones siempre como selector de objetos ---------- */
   const PHONE = { pattern: '[6789][0-9]{8}', title: 'Teléfono español de 9 cifras (sin espacios)' };
@@ -278,7 +286,6 @@
       </div></div></div>`;
   }
 
-  const isAdminCat = p => S.user?.role === 'admin' && ['tiendas', 'colaboradores', 'voluntarios', 'catalogos'].includes(p) && !(p === 'catalogos' && route().a === 'solicitudes');
   function render() {
     if (!S.user) return login();
     Shifts.bind(S, render);
@@ -289,13 +296,13 @@
     const views = { inicio: () => V.inicio(S), campanas: () => a === 'nueva' ? CampaignWizard.view(S) : a ? V.campana(S, a, b) : V.campanas(S), tiendas: () => V.tiendas(S, a), tienda: () => V.tienda(S, a), zona: () => V.zona(S, a), localidad: () => V.localidad(S, a), cadena: () => V.cadena(S, a),
       importar: () => Import.view(S), turnos: () => Shifts.view(S), colaboradores: () => a ? V.colaborador(S, a) : V.colaboradores(S), entidad: () => V.colaborador(S, S.user.collab),
       grupos: () => V.grupos(S), grupo: () => V.grupo(S, a), voluntarios: () => V.voluntarios(S), voluntario: () => V.voluntario(S, a), incidencias: () => V.incidencias(S),
-      'solicitudes-cambio': () => V.solicitudesCambio(S, a), usuarios: () => V.usuarios(S, a), usuario: () => V.usuario(S, a), perfil: () => V.perfil(S), catalogos: () => V.catalogos(S, a), configuracion: () => V.configuracion(S), flujos: () => Flows.view(S) };
+      'solicitudes-cambio': () => V.solicitudesCambio(S, a), usuarios: () => V.usuarios(S, a), roles: () => V.usuarios(S, 'roles'), usuario: () => V.usuario(S, a), perfil: () => V.perfil(S), catalogos: () => V.catalogos(S, a), configuracion: () => V.configuracion(S), flujos: () => Flows.view(S) };
     const r = V.helpers.role(S.user.role), mine = NAV.filter(n => n.roles.includes(S.user.role));
-    const here = [page, a, b].filter(Boolean).join('/'), exact = NAV.find(n => n.to?.() === here || (n.to && here.startsWith(n.to() + '/') && n.k.startsWith('k-') === false && n.k !== 'c-resumen'));
-    const active = isAdminCat(page) ? 'catalogos' : exact ? exact.k : NAV.some(n => n.k === page && !n.to) ? page : page === 'catalogos' ? (NAV.find(n => n.to?.() === here)?.k || 'catalogos') : (PARENT[page] || '').split('/')[0];
+    const here = [page, a, b].filter(Boolean).join('/'), exact = mine.find(n => n.to?.() === here) || mine.find(n => n.to && here.startsWith(n.to() + '/') && n.k.startsWith('k-') === false && n.k !== 'c-resumen');
+    const active = exact ? exact.k : NAV.some(n => n.k === page && !n.to) ? page : (PARENT[page] ? NAV.find(n => n.to?.() === PARENT[page])?.k : null) || (page === 'catalogos' ? NAV.find(n => n.to?.() === `catalogos/${a || 'zonas'}`)?.k : null) || page;
     const navItem = n => { const c = n.count?.(); return `<button title="${n.l}" class="nav ${n.group === 'Campaña actual' ? 'sub' : ''} ${active === n.k ? 'active' : ''}" data-act="go" data-to="${n.to ? n.to() : n.k}">${icon(n.i)}<span class="lbl">${n.l}</span>${c ? `<span class="count">${c}</span>` : ''}</button>`; };
     const groups = [...new Set(mine.map(n => n.group || 'General'))];
-    const name = { campanas: () => a === 'nueva' ? 'Nueva campaña' : byId(DB.campaigns, a)?.name, colaboradores: () => byId(DB.collabs, a)?.name, tienda: () => byId(DB.stores, a)?.name, zona: () => byId(DB.zones, a)?.name, localidad: () => byId(DB.localities, a)?.name, cadena: () => byId(DB.chains, a)?.name, grupo: () => byId(DB.groups, a)?.code, voluntario: () => byId(DB.volunteers, a)?.name, usuario: () => byId(DB.users, a)?.name, 'solicitudes-cambio': () => a === 'tiendas' ? 'Tiendas' : '' }[page];
+    const name = { campanas: () => a === 'nueva' ? 'Nueva campaña' : byId(DB.campaigns, a)?.name, colaboradores: () => byId(DB.collabs, a)?.name, tienda: () => byId(DB.stores, a)?.name, zona: () => byId(DB.zones, a)?.name, localidad: () => byId(DB.localities, a)?.name, cadena: () => byId(DB.chains, a)?.name, grupo: () => byId(DB.groups, a)?.code, voluntario: () => byId(DB.volunteers, a)?.name, usuario: () => byId(DB.users, a)?.name, usuarios: () => a === 'roles' ? 'Roles y permisos' : '', roles: () => 'Roles y permisos', 'solicitudes-cambio': () => ({ todos: 'Todos', tiendas: 'Tiendas', colaboradores: 'Colaboradores', cadenas: 'Cadenas' })[a] || '' }[page];
     const sub = a && name ? name() : '';
     const campaignScope = ['turnos', 'grupos', 'incidencias'].includes(page);
     const campaign = campaignScope ? Views.helpers.activeCampaign() : null;
@@ -324,7 +331,7 @@
             ${S.menu ? `<div class="menu"><div style="padding:8px 10px"><b>${esc(S.user.name)}</b><div class="small muted">${esc(S.user.email)}</div></div><hr>
               <button data-act="go" data-to="perfil">${icon('user')}Mi perfil</button><button data-act="go" data-to="flujos">${icon('route')}Flujos de trabajo</button>
               <button data-act="logout">${icon('users')}Cambiar de rol (demo)</button><hr><button data-act="logout" style="color:var(--danger)">${icon('logout')}Cerrar sesión</button></div>` : ''}</div>
-        </header><main class="content fade-in">${isAdminCat(page) ? V.helpers.catalogTabs(here) : page === 'solicitudes-cambio' ? V.helpers.changeRequestTabs(here) : ''}${views[page]()}</main></div></div>`;
+        </header><main class="content fade-in">${page === 'solicitudes-cambio' ? V.helpers.changeRequestTabs(here) : ''}${views[page]()}</main></div></div>`;
     if (focus) { const el = app.querySelector(`[data-filter="${focus}"]`); el?.focus(); if (el?.setSelectionRange && caret != null) el.setSelectionRange(caret, caret); }
     if (S.f.focus) app.querySelector('.shift.focus')?.scrollIntoView?.({ block: 'center' });
   }
@@ -423,6 +430,7 @@
       if (!Object.keys(changes).length) return toast('No has cambiado ningún dato');
       DB.collabRequests.push({ id: nextId(DB.collabRequests), collab: c.id, by: S.user.id, date: '2026-11-12', changes, note: fd.get('note').trim(), status: 'Pendiente' }); close(); render(); toast('Solicitud enviada a Administración'); },
     'review-collab-request': d => { const r = byId(DB.collabRequests, d.id); r.status = d.ok ? 'Aceptada' : 'Rechazada'; audit('collabs', r.collab, `Solicitud ${d.ok ? 'aceptada' : 'rechazada'}: ${Object.keys(r.changes).join(', ')}`); if (d.ok) Object.assign(byId(DB.collabs, r.collab), r.changes); render(); toast(d.ok ? 'Cambios aplicados' : 'Solicitud rechazada'); },
+    'review-chain-request': d => { const r = byId(DB.chainRequests, d.id); r.status = d.ok ? 'Aceptada' : 'Rechazada'; audit('chains', r.chain, `Solicitud ${d.ok ? 'aceptada' : 'rechazada'}: ${Object.keys(r.changes).join(', ')}`); if (d.ok) Object.assign(byId(DB.chains, r.chain), r.changes); render(); toast(d.ok ? 'Cambios aplicados a la cadena' : 'Solicitud rechazada'); },
     'group-review': d => { const g = byId(DB.groups, d.id); g.reviewedFor = Views.helpers.activeCampaign().id; render(); toast(`Miembros de <b>${esc(g.code)}</b> confirmados para ${esc(Views.helpers.activeCampaign().code)}`); },
     'vol-block': d => { const v = byId(DB.volunteers, d.id), id = Views.helpers.globalId(v); if (v.blocked) { v.blocked = false; render(); return toast(`${id} desbloqueado`); }
       confirm('Bloquear voluntario', `¿Bloquear a <b>${id}</b>? No se podrá asignar a turnos. Su responsable verá el bloqueo.`, () => { v.blocked = true; close(); render(); toast(`${id} bloqueado`); }, 'Bloquear'); },
@@ -453,7 +461,6 @@
       if (window.XLSX) { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Datos'); XLSX.writeFile(wb, `${name}.xlsx`); }
       else { const keys = Object.keys(rows[0] || {}), csv = [keys, ...rows.map(r => keys.map(k => r[k]))].map(r => r.map(x => `"${String(x ?? '').replace(/"/g, '""')}"`).join(';')).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })); a.download = `${name}.csv`; a.click(); }
       toast(`${rows.length} filas exportadas`); },
-    'toggle-archived': () => { S.f.archived = S.f.archived === '1' ? '' : '1'; render(); },
     'store-pick': d => { const id = Number(d.id); S.picked = (S.picked || []).includes(id) ? S.picked.filter(x => x !== id) : [...(S.picked || []), id]; render(); },
     'bulk-zone': () => { if (!S.picked?.length) return toast('Selecciona tiendas en la tabla'); const v = document.getElementById('bulk-zone').value; S.picked.forEach(id => { byId(DB.stores, id).zone = v ? Number(v) : null; }); toast(`${S.picked.length} tiendas → ${v ? esc(byId(DB.zones, v).name) : 'sin zona'}`); S.picked = []; render(); },
     'zone-by-locality': () => { const list = DB.stores.filter(s => !s.zone && byId(DB.localities, s.locality)?.zone); list.forEach(s => { s.zone = byId(DB.localities, s.locality).zone; }); render(); toast(list.length ? `${list.length} tiendas sin zona reciben la zona de su localidad` : 'No hay tiendas sin zona con localidad asignada a una zona'); },
@@ -514,6 +521,7 @@
       c.status = 'Finalizada'; DB.groups.filter(g => byId(DB.collabs, g.collab)?.oneCampaign).forEach(g => { g.archived = true; }); close(); render(); toast(`Campaña finalizada · ${ids.size} voluntarios con asistencia registrada`); },
     resolve: d => modal('Resolver incidencia', `<div class="field"><label>Solución</label><textarea class="input" id="sol" placeholder="Qué se hizo (sustituto, material entregado…)"></textarea></div>`, btn('Cancelar', { act: 'close' }) + btn('Marcar resuelta', { kind: 'primary', icon: 'check', act: 'do-resolve', data: `data-id="${d.id}"` }), 'sm'),
     'do-resolve': d => { Object.assign(byId(DB.reports, d.id), { solution: document.getElementById('sol').value || 'Resuelta', solved_by: S.user.id, resolution_date: '2026-11-12' }); close(); render(); toast('Incidencia resuelta'); },
+    'vol-warnings': () => modal('Avisos de voluntariado', `<div class="stack">${(S.volWarnings || []).map(warning => `<div class="card card-pad"><div class="row" style="align-items:flex-start"><span style="color:var(--warn)">${icon('alert')}</span><div style="flex:1"><b>${esc(warning.title)}</b><div class="small muted" style="margin-top:4px">${esc(warning.text)}</div>${warning.action ? `<div style="margin-top:12px">${btn('Revisar propuesta', { kind: 'primary', size: 'sm', act: 'purge' })}</div>` : ''}</div></div></div>`).join('')}</div>`, btn('Cerrar', { act: 'close' })),
     purge: purgeModal,
     'do-purge': () => { const ids = [...document.querySelectorAll('.purge-chk:checked')].map(x => Number(x.value)); const removed = DB.volunteers.filter(v => ids.includes(v.id)); removed.forEach(v => DB.volunteers.splice(DB.volunteers.indexOf(v), 1)); close(); render(); toast(`${removed.length} voluntarios dados de baja`, () => { DB.volunteers.push(...removed); render(); }); },
     'new-campaign': () => { CampaignWizard.reset(); go('campanas/nueva'); },
@@ -552,11 +560,6 @@
     'add-collab-part': (d, v) => { if (!v) return; DB.collabParticipation.push({ id: nextId(DB.collabParticipation), collab: Number(v), campaign: Number(d.c) }); toast(`${esc(byId(DB.collabs, v).name)} participa en la campaña`); },
   };
 
-  document.addEventListener('click', e => {
-    document.querySelectorAll('.catalog-actions[open]').forEach(menu => {
-      if (!menu.contains(e.target) || e.target.closest('.catalog-actions-menu [data-act]')) menu.open = false;
-    });
-  }, true);
   document.addEventListener('click', e => {
     const el = e.target.closest('[data-act]');
     if (!el) { if ((S.menu || S.notif) && !e.target.closest('.menu')) { S.menu = false; S.notif = false; render(); } return; }

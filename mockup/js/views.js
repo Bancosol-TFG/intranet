@@ -17,15 +17,13 @@ window.Views = (() => {
   const auditTrail = (entity, id) => DB.audit.filter(a => a.entity === entity && String(a.id) === String(id)).slice().reverse();
   const auditCard = (entity, id) => isRole('admin') ? `<div class="card"><div class="card-head"><div><h2>Historial de cambios</h2><div class="small muted">Solo Administración</div></div></div>${auditTrail(entity, id).map(a => `<div class="list-item"><div style="flex:1"><div class="small">${esc(a.text)}</div><div class="small faint">${R.user(a.who)} · ${esc(a.when)}</div></div></div>`).join('') || '<div class="card-pad small muted">Sin cambios registrados.</div>'}</div>` : '';
   const globalId = v => 'V-' + String(v.id).padStart(5, '0');
-  /* Pestañas del catálogo (solo Administración): toda la base de datos en una única entrada de la barra lateral */
-  const CAT_TABS = [['tiendas', 'Tiendas'], ['colaboradores', 'Colaboradores'], ['voluntarios', 'Voluntarios'], ['catalogos/zonas', 'Zonas'], ['catalogos/localidades', 'Localidades'], ['catalogos/cadenas', 'Cadenas'], ['catalogos/tipos', 'Tipos de campaña'], ['catalogos/incidencias', 'Tipos de incidencia']];
-  const catalogTabs = here => { const cur = here === 'catalogos' ? 'catalogos/zonas' : CAT_TABS.find(([k]) => here === k || here.startsWith(k + '/'))?.[0];
-    return `<div class="tabs" style="margin-bottom:20px">${CAT_TABS.map(([k, l]) => `<button class="tab ${cur === k ? 'active' : ''}" data-act="go" data-to="${k}">${l}</button>`).join('')}</div>`; };
-  const changeRequestTabs = here => `<div class="tabs" style="margin-bottom:20px"><button class="tab ${here === 'solicitudes-cambio/tiendas' ? 'active' : ''}" data-act="go" data-to="solicitudes-cambio/tiendas">Tiendas</button></div>`;
+  const changeRequestTabs = here => {
+    const category = here.split('/').pop() || 'todos';
+    return `<div class="tabs" style="margin-bottom:20px">${[['todos', 'Todos'], ['tiendas', 'Tiendas'], ['colaboradores', 'Colaboradores'], ['cadenas', 'Cadenas']].map(([key, label]) => `<button class="tab ${category === key ? 'active' : ''}" data-act="go" data-to="solicitudes-cambio/${key}">${label}</button>`).join('')}</div>`;
+  };
   const catalogHead = (title, sub, actions = '', show = !isRole('admin')) => show
     ? pageHead(title, sub, actions)
     : actions ? `<div class="row wrap" style="justify-content:flex-end;margin-bottom:24px">${actions}</div>` : '';
-  const catalogActionsMenu = actions => actions ? `<div class="catalog-actions-bar"><details class="catalog-actions"><summary class="btn ghost icon catalog-actions-trigger" aria-label="Más acciones" title="Más acciones">${icon('more')}</summary><div class="catalog-actions-menu">${actions}</div></details></div>` : '';
   const anonV = v => isRole('admin', 'coord') && !v.shared;
   const vName = v => anonV(v) ? `Voluntario ${globalId(v)}` : v.name;
   const volShifts = v => DB.shifts.filter(s => s.assignments.some(a => (a.kind === 'vol' && a.vol === v.id) || (a.kind === 'group' && byId(DB.groups, a.group)?.members.includes(v.id))));
@@ -266,10 +264,9 @@ window.Views = (() => {
     const body = tab === 'tiendas' ? participacionBody(S, c) + `<div style="margin-top:20px">${listHtml()}</div>`
       : tab === 'equipo' ? coordHtml() + `<div style="margin-top:20px">${collabHtml()}</div>`
       : c.status === 'Planificada' ? checklist + daysHtml() : c.status === 'Finalizada' ? balanceHtml(c) + kpiHtml() : kpiHtml() + `<div style="margin-top:20px">${checklist}</div>`;
-    const tabs = [['resumen', c.status === 'Planificada' ? 'Preparación' : 'Resumen'], ['tiendas', `Tiendas${pend ? ` (${pend})` : ''}`], ['equipo', `Equipo${zonesNoCoord + toCall ? ` (${zonesNoCoord + toCall})` : ''}`]];
     return `${tab === 'tiendas' || tab === 'equipo' ? '' : pageHead(c.name, `${esc(ctype(c.type)?.name)} · ${esc(c.code)} · ${fmtDate(c.start, { day: 'numeric', month: 'long' })} – ${fmtDate(c.end, { day: 'numeric', month: 'long', year: 'numeric' })}`, campaignActions)}
       ${c.status === 'Finalizada' ? '<div class="card card-pad small" style="margin-bottom:16px;background:var(--warn-bg);border-color:transparent">Campaña finalizada: turnos, asignaciones y configuración en solo lectura. Las incidencias pendientes se pueden seguir cerrando.</div>' : ''}
-      <div class="tabs">${tabs.map(([k, l]) => `<button class="tab ${tab === k ? 'active' : ''}" data-act="go" data-to="campanas/${c.id}/${k}">${l}</button>`).join('')}</div><div class="fade-in">${body}</div>`;
+      <div class="fade-in">${body}</div>`;
   }
 
   /* Balance de una campaña: kilos, voluntarios que asistieron, asistencia y cobertura. */
@@ -285,11 +282,11 @@ window.Views = (() => {
     c.reasons ||= {}; c.participation ||= {}; c.sources ||= [];
     const admin = can(S, 'stores.import');
     const q = (S.f.q || '').toLowerCase(), ch = S.f.chain || '', z = S.f.zone || '';
-    const showArchived = S.f.archived === '1', picked = S.picked || [];
-    const list = scope.stores(S).filter(s => (showArchived || !s.archived) && (s.name + (loc(s.locality)?.name || '') + (s.code || '')).toLowerCase().includes(q) && (!ch || String(s.chain) === ch) && (!z || (z === 'none' ? !s.zone : String(s.zone) === z)));
+    const picked = S.picked || [];
+    const list = scope.stores(S).filter(s => !s.archived && (s.name + (loc(s.locality)?.name || '') + (s.code || '')).toLowerCase().includes(q) && (!ch || String(s.chain) === ch) && (!z || (z === 'none' ? !s.zone : String(s.zone) === z)));
     const filters = `<div class="toolbar"><div class="input-icon" style="width:240px">${icon('search')}<input class="input" placeholder="Nombre, código o localidad…" data-filter="q" value="${esc(S.f.q || '')}"></div>
       <select class="input" style="width:170px" data-filter="chain"><option value="">Todas las cadenas</option>${DB.chains.map(x => `<option value="${x.id}" ${String(x.id) === ch ? 'selected' : ''}>${x.name}</option>`).join('')}</select>
-      <select class="input" style="width:170px" data-filter="zone"><option value="">Todas las zonas</option><option value="none" ${z === 'none' ? 'selected' : ''}>Sin zona</option>${DB.zones.map(x => `<option value="${x.id}" ${String(x.id) === z ? 'selected' : ''}>${x.name}</option>`).join('')}</select>${admin ? `<label class="row small"><input type="checkbox" class="check" data-act="toggle-archived" ${showArchived ? 'checked' : ''}>Ver archivadas</label>` : ''}<span class="spacer"></span><span class="small muted">${list.length} tiendas</span></div>`;
+      <select class="input" style="width:170px" data-filter="zone"><option value="">Todas las zonas</option><option value="none" ${z === 'none' ? 'selected' : ''}>Sin zona</option>${DB.zones.map(x => `<option value="${x.id}" ${String(x.id) === z ? 'selected' : ''}>${x.name}</option>`).join('')}</select><span class="spacer"></span><span class="small muted">${list.length} tiendas</span></div>`;
     let body;
     body = `<div class="card" style="margin-bottom:16px;background:var(--info-bg);border-color:transparent"><div class="card-pad row small">${icon('alert')}<span>Las tiendas de los listados importados o copiados <b>participan</b> por defecto: desmarca las que avisen que no participan. «Pendiente» solo aparece en cadenas sin listado.</span></div></div>
         <div class="card">${filters}${table([
@@ -306,20 +303,20 @@ window.Views = (() => {
   function tiendas(S, tab = 'catalogo') {
     const c = activeCampaign(), admin = can(S, 'stores.import');
     const q = (S.f.q || '').toLowerCase(), ch = S.f.chain || '', z = S.f.zone || '';
-    const showArchived = S.f.archived === '1', picked = S.picked || [];
-    const list = scope.stores(S).filter(s => (showArchived || !s.archived) && (s.name + (loc(s.locality)?.name || '') + (s.code || '')).toLowerCase().includes(q) && (!ch || String(s.chain) === ch) && (!z || (z === 'none' ? !s.zone : String(s.zone) === z)));
-    const actions = exportBtn('stores') + (admin ? btn('Alta manual', { icon: 'plus', act: 'new', data: 'data-entity="stores"' }) + btn('Importar listado', { kind: 'primary', icon: 'upload', act: 'go', data: 'data-to="importar"' }) : isRole('coord') ? btn('Pedir localidad o zona', { icon: 'pin', act: 'request-catalog' }) : '');
+    const picked = S.picked || [];
+    const list = scope.stores(S).filter(s => !s.archived && (s.name + (loc(s.locality)?.name || '') + (s.code || '')).toLowerCase().includes(q) && (!ch || String(s.chain) === ch) && (!z || (z === 'none' ? !s.zone : String(s.zone) === z)));
+    const actions = exportBtn('stores') + (admin ? btn('Importar listado', { icon: 'upload', act: 'go', data: 'data-to="importar"' }) + btn('Añadir', { kind: 'primary', icon: 'plus', act: 'new', data: 'data-entity="stores"' }) : isRole('coord') ? btn('Pedir localidad o zona', { icon: 'pin', act: 'request-catalog' }) : '');
     const filters = `<div class="toolbar"><div class="input-icon" style="width:240px">${icon('search')}<input class="input" placeholder="Nombre, código o localidad…" data-filter="q" value="${esc(S.f.q || '')}"></div>
       <select class="input" style="width:170px" data-filter="chain"><option value="">Todas las cadenas</option>${DB.chains.map(x => `<option value="${x.id}" ${String(x.id) === ch ? 'selected' : ''}>${x.name}</option>`).join('')}</select>
-      <select class="input" style="width:170px" data-filter="zone"><option value="">Todas las zonas</option><option value="none" ${z === 'none' ? 'selected' : ''}>Sin zona</option>${DB.zones.map(x => `<option value="${x.id}" ${String(x.id) === z ? 'selected' : ''}>${x.name}</option>`).join('')}</select>${admin ? `<label class="row small"><input type="checkbox" class="check" data-act="toggle-archived" ${showArchived ? 'checked' : ''}>Ver archivadas</label>` : ''}<span class="spacer"></span><span class="small muted">${list.length} tiendas</span></div>`;
+      <select class="input" style="width:170px" data-filter="zone"><option value="">Todas las zonas</option><option value="none" ${z === 'none' ? 'selected' : ''}>Sin zona</option>${DB.zones.map(x => `<option value="${x.id}" ${String(x.id) === z ? 'selected' : ''}>${x.name}</option>`).join('')}</select><span class="spacer"></span>${actions}</div>`;
     const bulk = admin ? `<div class="toolbar" style="border-top:1px solid var(--border)"><span class="small"><b>${picked.length}</b> seleccionadas</span><select class="input inline" id="bulk-zone"><option value="">Sin zona</option>${DB.zones.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>${btn('Asignar zona', { size: 'sm', act: 'bulk-zone' })}<span class="spacer"></span>${btn('Zona por localidad', { size: 'sm', icon: 'map', act: 'zone-by-locality', title: 'Asigna a las tiendas sin zona la zona de su localidad' })}</div>` : '';
     let body;
     if (tab === 'participacion') {
       body = `<div class="card card-pad row">${icon('alert')}<span style="flex:1">La participación de las tiendas se gestiona dentro de cada campaña.</span>${btn(`Abrir ${esc(c.code)}`, { kind: 'primary', size: 'sm', act: 'go', data: `data-to="campanas/${c.id}/tiendas"` })}</div>`;
     } else {
-      body = `<div class="card">${catalogActionsMenu(admin ? actions : '')}${filters}${bulk}${table([
+      body = `<div class="card">${filters}${bulk}${table([
           admin && { label: '', width: '36px', render: r => `<input type="checkbox" class="check" data-act="store-pick" data-id="${r.id}" ${picked.includes(r.id) ? 'checked' : ''}>` },
-          { label: 'Tienda', render: r => `<div class="cell-main">${iconBox('store')}<div>${R.store(r.id)}${r.archived ? ' ' + badge('Archivada') : ''}<small>${esc(r.address)}</small></div></div>` },
+          { label: 'Tienda', render: r => `<div class="cell-main">${iconBox('store')}<div>${R.store(r.id)}<small>${esc(r.address)}</small></div></div>` },
           { label: 'Cadena', render: r => R.chain(r.chain) },
           { label: 'Código', render: r => r.code ? `<code>${esc(r.code)}</code>` : badge('Sin código', 'warn') },
           { label: 'Localidad', render: r => R.loc(r.locality) },
@@ -328,7 +325,7 @@ window.Views = (() => {
           { label: '', width: '90px', render: r => admin ? rowActions('stores', r.id) : '' },
         ], list)}</div>`;
     }
-    return `${catalogHead('Tiendas', 'Catálogo de puntos de recogida y su participación en la campaña.', admin ? '' : actions)}
+    return `${catalogHead('Tiendas', 'Catálogo de puntos de recogida y su participación en la campaña.', '')}
       <div class="fade-in">${body}</div>`;
   }
 
@@ -336,9 +333,25 @@ window.Views = (() => {
       <table class="small" style="margin:8px 0"><tbody>${Object.entries(r.changes).map(([k, v]) => `<tr><td class="muted" style="padding-right:12px">${STORE_FIELDS.find(f => f[0] === k)?.[1] || { exception: 'Excepción de horario', schedule: 'Horario semanal' }[k] || k}</td><td>${k === 'exception' ? `<b>${fieldText(k, v)}</b>` : `<s class="faint">${fieldText(k, k === 'schedule' ? DB.schedules.find(h => h.store === r.store) : byId(DB.stores, r.store)[k])}</s> → <b>${fieldText(k, v)}</b>`}</td></tr>`).join('')}</tbody></table>
       ${r.note ? `<div class="small muted">«${esc(r.note)}»</div>` : ''}</div>
       ${r.status === 'Pendiente' && can(S, 'stores.import') ? btn('Rechazar', { size: 'sm', act: 'review-request', data: `data-id="${r.id}" data-ok=""` }) + btn('Aceptar', { kind: 'primary', size: 'sm', icon: 'check', act: 'review-request', data: `data-id="${r.id}" data-ok="1"` }) : badge(r.status, { Aceptada: 'ok', Rechazada: '', Pendiente: 'warn' }[r.status])}</div>`;
+  const chainRequestItem = (S, r) => {
+    const chain = byId(DB.chains, r.chain);
+    const labels = { name: 'Nombre', code: 'Código', open: 'Apertura', close: 'Cierre', note: 'Notas' };
+    return `<div class="list-item" style="align-items:flex-start">${iconBox('building')}<div style="flex:1"><div class="small"><b>${R.user(r.by)}</b> propone cambios en la cadena ${R.chain(r.chain)} <span class="faint">· ${fmtDate(r.date)}</span></div>
+      <table class="small" style="margin:8px 0"><tbody>${Object.entries(r.changes).map(([key, value]) => `<tr><td class="muted" style="padding-right:12px">${labels[key] || key}</td><td><s class="faint">${esc(chain[key] ?? '—')}</s> → <b>${esc(value)}</b></td></tr>`).join('')}</tbody></table>
+      ${r.note ? `<div class="small muted">«${esc(r.note)}»</div>` : ''}</div>
+      ${r.status === 'Pendiente' && isRole('admin') ? btn('Rechazar', { size: 'sm', act: 'review-chain-request', data: `data-id="${r.id}" data-ok=""` }) + btn('Aceptar', { kind: 'primary', size: 'sm', icon: 'check', act: 'review-chain-request', data: `data-id="${r.id}" data-ok="1"` }) : badge(r.status, { Aceptada: 'ok', Rechazada: '', Pendiente: 'warn' }[r.status])}</div>`;
+  };
   function solicitudesCambio(S, category = 'tiendas') {
-    const reqs = category === 'tiendas' ? DB.storeRequests.slice().reverse() : [];
-    return `<div class="card">${reqs.length ? reqs.map(r => requestItem(S, r)).join('') : empty('Sin solicitudes', 'No hay solicitudes de cambio de tiendas.')}</div>`;
+    const requestsByCategory = {
+      tiendas: DB.storeRequests.map(record => ({ record, render: requestItem })),
+      colaboradores: DB.collabRequests.map(record => ({ record, render: collabRequestItem })),
+      cadenas: DB.chainRequests.map(record => ({ record, render: chainRequestItem })),
+    };
+    const requests = category === 'todos'
+      ? Object.values(requestsByCategory).flat()
+      : requestsByCategory[category] || [];
+    requests.sort((left, right) => right.record.date.localeCompare(left.record.date));
+    return `<div class="card">${requests.length ? requests.map(({ record, render }) => render(S, record)).join('') : empty('Sin solicitudes', `No hay solicitudes de ${category === 'cadenas' ? 'cadenas' : category}.`)}</div>`;
   }
 
   function tienda(S, id) {
@@ -427,9 +440,9 @@ window.Views = (() => {
   /* ---------- Colaboradores ---------- */
   function colaboradores(S) {
     const list = scope.collabs(S), admin = can(S, 'collabs.create');
-    const actions = exportBtn('collabs') + (admin ? btn('Nuevo colaborador', { kind: 'primary', icon: 'plus', act: 'new-collab' }) : isRole('coord') ? btn('Proponer colaborador', { icon: 'plus', act: 'new-collab' }) : '');
-    return `${catalogHead('Colaboradores', admin ? 'Entidades que aportan voluntariado. Solo Administración las da de alta, las valida y les asigna coordinador.' : 'Colaboradores que tienes asignados para contactar.', admin ? '' : actions)}
-      <div class="card">${catalogActionsMenu(admin ? actions : '')}${table([
+    const actions = exportBtn('collabs') + (admin ? btn('Añadir', { kind: 'primary', icon: 'plus', act: 'new-collab' }) : isRole('coord') ? btn('Proponer colaborador', { icon: 'plus', act: 'new-collab' }) : '');
+    return `${catalogHead('Colaboradores', admin ? 'Entidades que aportan voluntariado. Solo Administración las da de alta, las valida y les asigna coordinador.' : 'Colaboradores que tienes asignados para contactar.', '')}
+      <div class="card">${actions ? `<div class="toolbar" style="justify-content:flex-end">${actions}</div>` : ''}${table([
         { label: 'Colaborador', render: r => `<div class="cell-main">${avatar(r.name)}<div>${R.collab(r.id)}<small>${esc(r.type)}${r.oneCampaign ? ' · Solo una campaña' : ''}</small></div></div>` },
         { label: 'Contacto principal', render: r => { const p = mainContact(r.id); return p ? `${esc(p.name)}<div class="small faint">${esc(p.phone)}</div>` : '—'; } },
         { label: 'Coordinación', render: r => r.coords.map(R.user).join(', ') || '<span class="faint small">Sin asignar</span>' },
@@ -498,10 +511,16 @@ window.Views = (() => {
     const list = base.filter(v => (vName(v) + (anonV(v) ? '' : v.phone) + (loc(v.locality)?.name || '')).toLowerCase().includes(q) && (S.f.vstate !== 'baja' || toPurge(v)) && (!vd || (vd === 'anon') === anonV(v)));
     const purge = base.filter(toPurge).length, canConfirm = isRole('admin', 'coord', 'rcol'), admin = isRole('admin');
     if (S.f.vtab === 'entidades' && isRole('admin', 'coord')) return anonymousVolunteers(S);
-    const actions = btn('Importar Excel', { icon: 'upload', act: 'vol-import' }) + btn('Nuevo voluntario', { kind: 'primary', icon: 'plus', act: 'new', data: 'data-entity="volunteers"' });
-    return `${catalogHead('Voluntarios', S.user.role === 'rcol' ? 'Los voluntarios de tu entidad. Solo tú ves y gestionas sus datos.' : 'Voluntarios independientes con sus datos y, anonimizados, los de las entidades. Solo vemos los datos que cada entidad comparte.', admin ? '' : actions)}
-      ${purge ? `<div class="card" style="margin-bottom:16px;background:var(--warn-bg);border-color:transparent"><div class="card-pad row wrap">${icon('alert')}<div style="flex:1"><b>${purge} voluntarios llevan ${DB.settings.inactiveCampaigns} o más campañas sin participar.</b><div class="small muted">La app propone darlos de baja. ${canConfirm ? 'Debes confirmarlo.' : 'Lo confirmará coordinación o administración.'}</div></div>${canConfirm ? btn('Revisar propuesta', { kind: 'primary', size: 'sm', act: 'purge' }) : ''}</div></div>` : ''}
-      <div class="card">${catalogActionsMenu(admin ? actions : '')}<div class="toolbar"><div class="input-icon" style="width:240px">${icon('search')}<input class="input" placeholder="Nombre, teléfono, localidad…" data-filter="q" value="${esc(S.f.q || '')}"></div>
+    const warningItems = [
+      ...(purge ? [{ title: 'Propuesta de baja', text: `${purge} voluntarios llevan ${DB.settings.inactiveCampaigns} o más campañas sin participar. ${canConfirm ? 'Puedes revisar la propuesta.' : 'La revisará coordinación o administración.'}`, action: canConfirm }] : []),
+      { title: 'Autorizaciones pendientes', text: 'Ejemplo: falta revisar la autorización de una persona voluntaria menor de edad.' },
+      { title: 'Datos de contacto', text: 'Ejemplo: conviene confirmar los teléfonos antes de publicar los turnos de la próxima campaña.' },
+    ];
+    S.volWarnings = warningItems;
+    const warningButton = btn('', { kind: 'ghost', size: 'sm', icon: 'alert', act: 'vol-warnings', title: `Avisos (${warningItems.length})`, data: 'style="color:var(--warn);background:var(--warn-bg);border-color:var(--warn-bg)"' });
+    const actions = btn('Importar Excel', { icon: 'upload', act: 'vol-import' }) + btn('Añadir', { kind: 'primary', icon: 'plus', act: 'new', data: 'data-entity="volunteers"' });
+    return `${catalogHead('Voluntarios', S.user.role === 'rcol' ? 'Los voluntarios de tu entidad. Solo tú ves y gestionas sus datos.' : 'Voluntarios independientes con sus datos y, anonimizados, los de las entidades. Solo vemos los datos que cada entidad comparte.', '')}
+      <div class="card"><div class="toolbar">${warningButton}<span class="spacer"></span>${actions}</div><div class="toolbar"><div class="input-icon" style="width:240px">${icon('search')}<input class="input" placeholder="Nombre, teléfono, localidad…" data-filter="q" value="${esc(S.f.q || '')}"></div>
         <span class="spacer"></span>${extra.length ? `<div class="seg">${[['', 'Todos'], ['datos', 'Con datos'], ['anon', 'Anonimizados']].map(([k, l]) => `<button class="${vd === k ? 'active' : ''}" data-act="filter" data-k="vdata" data-v="${k}">${l}</button>`).join('')}</div>` : ''}<div class="seg">${[['', 'Todos'], ['baja', 'Propuestos para baja']].map(([k, l]) => `<button class="${(S.f.vstate || '') === k ? 'active' : ''}" data-act="filter" data-k="vstate" data-v="${k}">${l}</button>`).join('')}</div></div>
       ${table([
         { label: 'Voluntario', render: r => anonV(r) ? `<div class="cell-main">${avatar('?')}<div>${R.vol(r.id)}<small>${R.collab(r.collab)} · ${badge('Anonimizado', 'plain')}</small></div></div>` : `<div class="cell-main">${avatar(r.name)}<div>${R.vol(r.id)}<small>${globalId(r)} · ${r.minor ? `Menor${r.consent ? ' · autorización recibida' : ' · falta autorización'}` : 'Mayor de edad'}</small></div></div>` },
@@ -563,7 +582,7 @@ window.Views = (() => {
         { label: 'Estado', render: r => badge(r.status, r.status === 'Inactivo' ? 'danger' : undefined) }, { label: 'Último acceso', render: r => `<span class="muted small">${esc(r.last)}</span>` },
         { label: '', width: '130px', render: r => `<span class="row" style="gap:4px;justify-content:flex-end">${btn('', { kind: 'ghost', size: 'sm', icon: 'shield', act: 'reset-password', title: 'Restablecer contraseña', data: `data-id="${r.id}"` })}${btn('', { kind: 'ghost', size: 'sm', icon: 'edit', act: 'edit', data: `data-entity="users" data-id="${r.id}"`, title: 'Editar' })}${btn('', { kind: r.status === 'Inactivo' ? 'ghost' : 'ghost danger', size: 'sm', icon: r.status === 'Inactivo' ? 'check' : 'x', act: 'delete', data: `data-entity="users" data-id="${r.id}"`, title: r.status === 'Inactivo' ? 'Reactivar' : 'Desactivar' })}</span>` },
       ], DB.users)}</div>`;
-    return `<div class="tabs" style="align-items:center">${[['usuarios', `Usuarios (${DB.users.length})`], ['roles', 'Roles y permisos']].map(([k, l]) => `<button class="tab ${tab === k ? 'active' : ''}" data-act="go" data-to="usuarios/${k}">${l}</button>`).join('')}<span class="spacer"></span>${btn('Invitar usuario', { kind: 'primary', icon: 'mail', act: 'new', data: 'data-entity="users"' })}</div><div class="fade-in">${body}</div>`;
+    return `${tab === 'roles' ? '' : `<div class="row" style="justify-content:flex-end;margin-bottom:16px">${btn('Invitar usuario', { kind: 'primary', icon: 'mail', act: 'new', data: 'data-entity="users"' })}</div>`}<div class="fade-in">${body}</div>`;
   }
   function usuario(S, id, self = false) {
     const u = user(id); if (!u) return empty('Usuario no encontrado', '');
@@ -589,11 +608,10 @@ window.Views = (() => {
       incidencias: ['Tipos de incidencia', 'reportTypes', [{ label: 'Tipo', render: r => esc(r.name) }, { label: 'Incidencias', render: r => DB.reports.filter(x => x.type === r.id).length }]],
       solicitudes: [`Solicitudes${DB.catalogRequests.filter(r => r.status === 'Pendiente').length ? ` (${DB.catalogRequests.filter(r => r.status === 'Pendiente').length})` : ''}`, null, []],
     };
-    const [title, entity, cols] = T[tab] || T.zonas, showArchived = S.f.archived === '1';
+    const [title, entity, cols] = T[tab] || T.zonas;
     const addAction = entity ? btn('Añadir', { kind: 'primary', icon: 'plus', act: 'new', data: `data-entity="${entity}"` }) : '';
     return `${catalogHead(tab === 'solicitudes' ? 'Solicitudes' : 'Catálogos', tab === 'solicitudes' ? 'Peticiones de coordinación para dar de alta localidades o zonas.' : 'Datos maestros que se usan en el resto de la aplicación. Se eligen siempre de una lista, nunca como texto libre.', isRole('admin') && entity ? '' : addAction, tab === 'solicitudes')}
-      ${isRole('admin') ? '' : `<div class="tabs">${Object.entries(T).map(([k, [l]]) => `<button class="tab ${(T[tab] ? tab : 'zonas') === k ? 'active' : ''}" data-act="go" data-to="catalogos/${k}">${l}</button>`).join('')}</div>`}
-      ${entity ? `<div class="card fade-in">${catalogActionsMenu(isRole('admin') ? addAction : '')}<div class="toolbar"><span class="small muted">Los elementos no se borran: se archivan y dejan de aparecer en las listas.</span><span class="spacer"></span><label class="row small"><input type="checkbox" class="check" data-act="toggle-archived" ${showArchived ? 'checked' : ''}>Ver archivados</label></div>${table([...cols.map((col, i) => i ? col : { ...col, render: r => col.render(r) + (r.archived ? ' ' + badge('Archivado') : '') }), { label: '', width: '110px', render: r => r.archived ? btn('Restaurar', { size: 'sm', act: 'restore-catalog', data: `data-entity="${entity}" data-id="${r.id}"` }) : rowActions(entity, r.id) }], DB[entity].filter(r => showArchived || !r.archived))}</div>`
+      ${entity ? `<div class="card fade-in"><div class="toolbar"><span class="spacer"></span>${addAction}</div>${table([...cols.map((col, i) => i ? col : { ...col, render: r => col.render(r) }), { label: '', width: '110px', render: r => rowActions(entity, r.id) }], DB[entity].filter(r => !r.archived))}</div>`
         : `<div class="card fade-in">${DB.catalogRequests.length ? DB.catalogRequests.slice().reverse().map(r => `<div class="list-item">${iconBox(r.kind === 'zone' ? 'map' : 'pin')}<div style="flex:1"><b class="small">${r.kind === 'zone' ? 'Zona' : 'Localidad'} «${esc(r.name)}»${r.postal_code ? ` · CP ${esc(r.postal_code)}` : ''}</b><div class="small muted">${R.user(r.by)} · ${fmtDate(r.date)}${r.note ? ` · «${esc(r.note)}»` : ''}</div></div>
           ${r.status === 'Pendiente' ? btn('Rechazar', { size: 'sm', act: 'review-catalog', data: `data-id="${r.id}" data-ok=""` }) + btn('Crear', { kind: 'primary', size: 'sm', icon: 'check', act: 'review-catalog', data: `data-id="${r.id}" data-ok="1"` }) : badge(r.status, r.status === 'Aceptada' ? 'ok' : '')}</div>`).join('') : empty('Sin solicitudes', 'Coordinación no ha pedido localidades ni zonas nuevas.')}</div>`}`;
   }
@@ -609,5 +627,5 @@ window.Views = (() => {
   }
 
   return { bind: S => { CS = S; }, inicio, campanas, campana, tiendas, solicitudesCambio, tienda, zona, localidad, cadena, turnos, colaboradores, colaborador, grupos, grupo, voluntarios, voluntario, incidencias, usuarios, usuario, perfil, catalogos, configuracion,
-    helpers: { catalogTabs, changeRequestTabs, vName, anonV, exportBtn, auditCard, SEQ, globalId, volShifts, hasAdult, overlaps, memberClashes, COLLAB_STATUSES, COLLAB_FIELDS, collabPart, linkCollab, asgPeople, asgIcon, stats, STORE_FIELDS, activeCampaigns, R, gsize, byId, filled, coverage, can, role, chain, zone, loc, scope, toPurge, missed, asgText, activeCampaign, iconBox, storeSub, zonesOf, part } };
+    helpers: { changeRequestTabs, vName, anonV, exportBtn, auditCard, SEQ, globalId, volShifts, hasAdult, overlaps, memberClashes, COLLAB_STATUSES, COLLAB_FIELDS, collabPart, linkCollab, asgPeople, asgIcon, stats, STORE_FIELDS, activeCampaigns, R, gsize, byId, filled, coverage, can, role, chain, zone, loc, scope, toPurge, missed, asgText, activeCampaign, iconBox, storeSub, zonesOf, part } };
 })();

@@ -33,12 +33,12 @@ h3 { font-size: 14px; margin: 0; }
 
 /* ===== Layout ===== */
 .layout { display: grid; grid-template-columns: var(--sidebar) 1fr; min-height: 100vh; }
-.sidebar { position: sticky; top: 0; height: 100vh; background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 16px 12px; gap: 4px; }
-.brand { display: flex; align-items: center; gap: 10px; padding: 6px 10px 18px; font-weight: 700; font-size: 18px; letter-spacing: -.02em; }
+.sidebar { position: sticky; top: 0; height: 100vh; overflow-y: auto; overscroll-behavior: contain; background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 13px 11px; gap: 3px; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 4px 10px 12px; font-weight: 700; font-size: 18px; letter-spacing: -.02em; }
 .brand-mark { width: 32px; height: 32px; border-radius: 9px; background: var(--brand); display: grid; place-items: center; color: #fff; }
 .brand span { color: var(--brand); }
-.nav-label { font-size: 11px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: .06em; padding: 14px 10px 6px; }
-.nav { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--radius-sm); color: var(--text-2); font-weight: 500; cursor: pointer; border: 0; background: none; width: 100%; text-align: left; }
+.nav-label { font-size: 11px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: .06em; padding: 13px 10px 4px; }
+.nav { display: flex; align-items: center; gap: 8px; padding: 5px 9px; border-radius: var(--radius-sm); color: var(--text-2); font-weight: 500; cursor: pointer; border: 0; background: none; width: 100%; text-align: left; }
 .nav:hover { background: var(--muted-bg); color: var(--text); }
 .nav.active { background: var(--brand-50); color: var(--brand-600); }
 .nav .count { margin-left: auto; font-size: 11px; background: var(--muted-bg); padding: 1px 7px; border-radius: 99px; color: var(--text-2); }
@@ -164,12 +164,6 @@ textarea.input { height: 90px; padding: 8px 10px; resize: vertical; }
 /* Menu */
 .menu-wrap { position: relative; }
 .menu { position: absolute; right: 0; top: calc(100% + 6px); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); min-width: 220px; padding: 6px; z-index: 30; animation: pop .12s; }
-.catalog-actions-bar { display: flex; justify-content: flex-end; padding: 8px 12px; border-bottom: 1px solid var(--border); }
-.catalog-actions { position: relative; }
-.catalog-actions-trigger { list-style: none; }
-.catalog-actions-trigger::-webkit-details-marker { display: none; }
-.catalog-actions-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; display: flex; flex-direction: column; gap: 4px; min-width: 200px; padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); animation: pop .12s; }
-.catalog-actions-menu .btn { width: 100%; justify-content: flex-start; }
 .menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; background: none; border-radius: 6px; cursor: pointer; text-align: left; }
 .menu button:hover { background: var(--muted-bg); } .menu hr { border: 0; border-top: 1px solid var(--border); margin: 6px 0; }
 .user-btn { display: flex; align-items: center; gap: 10px; padding: 4px 8px 4px 4px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; }
@@ -297,7 +291,7 @@ select.inline { height: 30px; font-size: 13px; width: auto; min-width: 150px; }
 /* Secciones de la campaña actual, indentadas bajo su nombre */
 .nav-tree { display: flex; flex-direction: column; gap: 4px; margin-left: 10px; padding-left: 4px; border-left: 2px solid var(--border); }
 .nav-tree .nav { white-space: nowrap; }
-.sidebar .brand { padding-bottom: 14px; margin-bottom: 8px; border-bottom: 1px solid var(--border); }
+.sidebar .brand { padding-bottom: 10px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
 
 /* Barra lateral plegable: el botón junto a la marca deja solo los iconos */
 .sidebar .brand { display: flex; align-items: center; gap: 10px; }
