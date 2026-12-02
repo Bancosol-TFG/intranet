@@ -80,9 +80,8 @@ window.Shifts = (() => {
     const c = H().byId(DB.campaigns, S.f.campaign) || H().activeCampaign();
     const stores = H().scope.stores(S).filter(st => DB.shifts.some(s => s.campaign === c.id && s.store === st.id));
     const tab = ['tiendas', 'turnos'].includes(S.f.tab) ? S.f.tab : 'calendario';
-    const head = pageHead('Turnos', '', H().exportBtn('shifts'));
-    const tabs = `<div class="tabs">${[['calendario', 'Calendario por tienda'], ['turnos', 'Listado de turnos'], ['tiendas', 'Listado de tiendas']].map(([k, l]) => `<button class="tab ${tab === k ? 'active' : ''}" data-act="filter" data-k="tab" data-v="${k}">${l}</button>`).join('')}</div>`;
-    return head + tabs + `<div class="fade-in">${tab === 'tiendas' ? storeList(S, c, stores) : tab === 'turnos' && S.f.group ? groupShiftList(S, c) : calendar(S, c, stores)}</div>`;
+    const tabs = `<div class="row wrap" style="margin-bottom:16px"><div class="seg">${[['calendario', 'Calendario por tienda'], ['turnos', 'Listado de turnos'], ['tiendas', 'Listado de tiendas']].map(([k, l]) => `<button class="${tab === k ? 'active' : ''}" data-act="filter" data-k="tab" data-v="${k}">${l}</button>`).join('')}</div><span class="spacer"></span>${H().exportBtn('shifts')}</div>`;
+    return tabs + `<div class="fade-in">${tab === 'tiendas' ? storeList(S, c, stores) : tab === 'turnos' && S.f.group ? groupShiftList(S, c) : calendar(S, c, stores)}</div>`;
   }
 
   function groupShiftList(S, campaign) {

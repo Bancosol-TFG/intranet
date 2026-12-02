@@ -466,16 +466,49 @@
     const name = { campanas: () => a === 'nueva' ? 'Nueva campaña' : byId(DB.campaigns, a)?.name, colaboradores: () => byId(DB.collabs, a)?.name, tienda: () => byId(DB.stores, a)?.name, zona: () => byId(DB.zones, a)?.name, localidad: () => byId(DB.localities, a)?.name, cadena: () => byId(DB.chains, a)?.name, grupo: () => byId(DB.groups, a)?.code, voluntario: () => { const volunteer = byId(DB.volunteers, a); return Views.helpers.canViewVolunteer(S, volunteer) ? Views.helpers.vName(volunteer) : 'Voluntario'; }, usuario: () => byId(DB.users, a)?.name, usuarios: () => a === 'roles' ? 'Roles y permisos' : '', roles: () => 'Roles y permisos', 'solicitudes-cambio': () => ({ todos: 'Todos', tiendas: 'Tiendas', colaboradores: 'Colaboradores', cadenas: 'Cadenas' })[a] || '' }[page];
     const sub = a && name ? name() : '';
     const campaignScope = ['turnos', 'grupos', 'incidencias'].includes(page);
-    const campaign = campaignScope ? Views.helpers.activeCampaign() : null;
-    const campaignSubcategory = campaignScope ? TITLES[page] : page === 'campanas' ? { tiendas: 'Tiendas participantes', listados: 'Tiendas participantes', equipo: 'Colaboradores y equipo', coordinacion: 'Colaboradores y equipo', colaboradores: 'Colaboradores y equipo' }[b] || '' : '';
+    const campaign = campaignScope ? pageCampaign || Views.helpers.activeCampaign() : null;
+    const campaignSubcategory = campaignScope ? TITLES[page] : page === 'campanas' ? { resumen: 'Resumen', tiendas: 'Tiendas participantes', listados: 'Tiendas participantes', equipo: 'Colaboradores y equipo', coordinacion: 'Coordinación', colaboradores: 'Colaboradores' }[b] || '' : '';
     const catalogDetail = ['zona', 'localidad', 'cadena'].includes(page);
     const parent = campaignScope ? 'campanas' : catalogDetail ? (allowed('catalogos') ? PARENT[page] : 'tiendas') : PARENT[page] && allowed(PARENT[page].split('/')[0]) ? PARENT[page] : page;
     const crumbTitle = campaignScope ? 'Campañas' : catalogDetail && parent === 'tiendas' ? 'Tiendas' : TITLES[page];
-    const crumb = campaignScope
-      ? `${allowed('campanas') ? `<a href="#/campanas" data-act="go" data-to="campanas">${crumbTitle}</a>` : `<span>${crumbTitle}</span>`}${icon('chev')}${allowed('campanas') ? `<a href="#/campanas/${campaign.id}" data-act="go" data-to="campanas/${campaign.id}">${esc(campaign.name)}</a>` : esc(campaign.name)}${icon('chev')}<b>${esc(campaignSubcategory)}</b>`
-      : sub || campaignSubcategory
-        ? `<a href="#/${parent}" data-act="go" data-to="${parent}">${crumbTitle}</a>${sub ? `${icon('chev')}${campaignSubcategory ? `<span>${esc(sub)}</span>` : `<b>${esc(sub)}</b>`}` : ''}${campaignSubcategory ? `${icon('chev')}<b>${esc(campaignSubcategory)}</b>` : ''}`
-        : `<b>${crumbTitle}</b>`;
+    const crumbLink = (label, target) => allowed(target.split('/')[0]) ? `<a href="#/${target}" data-act="go" data-to="${target}">${esc(label)}</a>` : `<span>${esc(label)}</span>`;
+    const crumbSeparator = icon('chev');
+    let crumb;
+    if (campaignScope && campaign) {
+      crumb = `${crumbLink('Campañas', 'campanas')}${crumbSeparator}${allowed('campanas') ? crumbLink(campaign.name, `campanas/${campaign.id}`) : `<span>${esc(campaign.name)}</span>`}${crumbSeparator}<b>${esc(campaignSubcategory)}</b>`;
+    } else if (page === 'campanas' && a === 'nueva') {
+      crumb = `${crumbLink('Campañas', 'campanas')}${crumbSeparator}<b>Nueva campaña</b>`;
+    } else if (page === 'campanas' && a) {
+      const campaignDetail = byId(DB.campaigns, a);
+      crumb = campaignDetail
+        ? `${crumbLink('Campañas', 'campanas')}${crumbSeparator}${campaignSubcategory ? crumbLink(campaignDetail.name, `campanas/${campaignDetail.id}`) + crumbSeparator + `<b>${esc(campaignSubcategory)}</b>` : `<b>${esc(campaignDetail.name)}</b>`}`
+        : crumbLink('Campañas', 'campanas');
+    } else if (page === 'catalogos') {
+      const catalogSections = { zonas: 'Zonas', localidades: 'Localidades', cadenas: 'Cadenas', tipos: 'Tipos de campaña', incidencias: 'Tipos de incidencia' };
+      crumb = a && catalogSections[a] ? `<span>Catálogo</span>${crumbSeparator}<b>${catalogSections[a]}</b>` : `<b>Catálogo</b>`;
+    } else if (['tiendas', 'colaboradores', 'voluntarios'].includes(page) && !sub) {
+      crumb = `<span>Catálogo</span>${crumbSeparator}<b>${esc(TITLES[page])}</b>`;
+    } else if (catalogDetail && parent !== 'tiendas') {
+      const catalogSection = { zona: 'zonas', localidad: 'localidades', cadena: 'cadenas' }[page];
+      const catalogSectionTitle = { zonas: 'Zonas', localidades: 'Localidades', cadenas: 'Cadenas' }[catalogSection];
+      crumb = `<span>Catálogo</span>${crumbSeparator}${crumbLink(catalogSectionTitle, `catalogos/${catalogSection}`)}${crumbSeparator}<b>${esc(sub || TITLES[page])}</b>`;
+    } else if (['tienda', 'colaboradores', 'voluntario'].includes(page) && sub) {
+      const catalogCategory = { tienda: ['Tiendas', 'tiendas'], colaboradores: ['Colaboradores', 'colaboradores'], voluntario: ['Voluntarios', 'voluntarios'] }[page];
+      crumb = `<span>Catálogo</span>${crumbSeparator}${crumbLink(catalogCategory[0], catalogCategory[1])}${crumbSeparator}<b>${esc(sub)}</b>`;
+    } else if (sub || campaignSubcategory) {
+      const currentLabel = campaignSubcategory || sub || crumbTitle;
+      const sameAsCurrent = parent === page && !a;
+      crumb = sameAsCurrent ? `<b>${esc(currentLabel)}</b>` : `${crumbLink(crumbTitle, parent)}${crumbSeparator}<b>${esc(currentLabel)}</b>`;
+    } else {
+      crumb = `<b>${esc(crumbTitle)}</b>`;
+    }
+    if ((page === 'usuarios' && a === 'roles') || page === 'roles') {
+      crumb = `<span>Administración</span>${crumbSeparator}<b>Roles</b>`;
+    } else if (['historico', 'solicitudes-cambio', 'usuarios', 'roles', 'usuario', 'configuracion'].includes(page) || (page === 'campanas' && (!a || a === 'nueva'))) {
+      crumb = `<span>Administración</span>${crumbSeparator}${crumb}`;
+    } else if (['flujos', 'tutoriales'].includes(page)) {
+      crumb = `<span>Ayuda</span>${crumbSeparator}${crumb}`;
+    }
     const focus = document.activeElement?.dataset?.filter, caret = document.activeElement?.selectionStart;
     app.innerHTML = `<div class="layout ${S.collapsed ? 'collapsed' : ''}">
       <aside class="sidebar" id="sidebar"><div class="brand"><span class="brand-mark">${icon('heart')}</span><span class="lbl">BANCOSOL</span><button class="btn ghost icon sm side-toggle" data-act="collapse" title="${S.collapsed ? 'Mostrar' : 'Ocultar'} barra lateral">${icon('sidebar')}</button></div>
