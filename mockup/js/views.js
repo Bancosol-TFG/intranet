@@ -285,7 +285,7 @@ window.Views = (() => {
     const campaignActions = c.status === 'Finalizada'
       ? badge('Finalizada · solo lectura')
       : badge(c.status) + (isRole('admin') ? btn('Editar', { icon: 'edit', act: 'edit', data: `data-entity="campaigns" data-id="${c.id}"` }) + (c.status === 'Activa' ? btn('Finalizar campaña', { kind: 'primary', icon: 'check', act: 'campaign-status', data: `data-id="${c.id}" data-status="Finalizada"` }) : '') : '');
-    return `${tab === 'tiendas' || tab === 'coordinacion' || tab === 'colaboradores' ? '' : pageHead(c.name, `${esc(ctype(c.type)?.name)} · ${esc(c.code)} · ${fmtDate(c.start, { day: 'numeric', month: 'long' })} – ${fmtDate(c.end, { day: 'numeric', month: 'long', year: 'numeric' })}`, campaignActions)}
+    return `${tab === 'tiendas' || tab === 'coordinacion' || tab === 'colaboradores' ? '' : `<div class="campaign-head">${pageHead(c.name, `${esc(ctype(c.type)?.name)} · ${esc(c.code)} · ${fmtDate(c.start, { day: 'numeric', month: 'long' })} – ${fmtDate(c.end, { day: 'numeric', month: 'long', year: 'numeric' })}`, campaignActions)}</div>`}
       ${c.status === 'Finalizada' ? '<div class="card card-pad small" style="margin-bottom:16px;background:var(--warn-bg);border-color:transparent">Campaña finalizada: turnos, asignaciones y configuración en solo lectura. Las incidencias pendientes se pueden seguir cerrando.</div>' : ''}
       <div class="fade-in">${body}</div>`;
   }

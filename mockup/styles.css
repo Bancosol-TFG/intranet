@@ -51,6 +51,8 @@ h3 { font-size: 14px; margin: 0; }
 .search kbd { margin-left: auto; font-size: 11px; border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; }
 .content { padding: 28px; max-width: 1680px; width: 100%; margin: 0 auto; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 24px; flex-wrap: wrap; }
+.campaign-head { padding-top: 12px; }
+.campaign-head .page-head { gap: 12px; }
 .page-head p { margin: 6px 0 0; color: var(--text-2); }
 .eyebrow { font-size: 12px; font-weight: 600; color: var(--brand); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 6px; }
 .row { display: flex; align-items: center; gap: 8px; } .row.wrap { flex-wrap: wrap; } .spacer { flex: 1; }
@@ -375,7 +377,7 @@ select.inline { height: 30px; font-size: 13px; width: auto; min-width: 150px; }
 @media (max-width: 1100px) { .split { grid-template-columns: 1fr; } .side-pick { position: static; } }
 
 /* Secciones de la campaña actual, indentadas bajo su nombre */
-.nav-tree { display: flex; flex-direction: column; gap: 4px; margin-left: 10px; padding-left: 4px; border-left: 2px solid var(--border); }
+.nav-tree { display: flex; flex-direction: column; gap: 4px; }
 .nav-tree .nav { white-space: nowrap; }
 .sidebar .brand { padding-bottom: 10px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
 
@@ -388,5 +390,5 @@ select.inline { height: 30px; font-size: 13px; width: auto; min-width: 150px; }
 .layout.collapsed .lbl, .layout.collapsed .nav-campaign, .layout.collapsed .nav .count, .layout.collapsed .brand-mark { display: none; }
 .layout.collapsed .side-toggle { margin: 0; }
 .layout.collapsed .nav { justify-content: center; padding-inline: 0; width: 40px; }
-.layout.collapsed .nav-tree { margin-left: 0; padding-left: 0; border-left: 0; padding-top: 6px; border-top: 1px solid var(--border); }
+.layout.collapsed .nav-tree { margin-left: 0; padding-left: 0; border: 0; padding-top: 0; }
 .layout.collapsed .nav-label { font-size: 0; height: 1px; width: 32px; padding: 0; margin: 6px auto; background: var(--border); }
