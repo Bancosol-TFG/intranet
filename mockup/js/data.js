@@ -65,6 +65,13 @@ window.DB = (() => {
     S(9, 2, 'Franquicia', '7309', 'Dia Mollina', 'Avda. de la Cacería del Rey, 12', 4, 6), S(10, 3, 'Hiper', null, 'Carrefour Rosaleda', 'Av. Luis Buñuel, 6', 1, 1, 2),
     S(11, 3, 'Market', '4521', 'Carrefour Market El Palo', 'Av. Juan Sebastián Elcano, 140', 1, 2), S(12, 4, 'Supermercado', null, 'Lidl Vélez-Málaga', 'Camino de Málaga, 40', 5, null),
   ];
+  const DEMO_PLACES = [['Teatinos', 1, 3], ['Cruz de Humilladero', 1, 1], ['El Palo', 1, 2], ['Pedregalejo', 1, 2], ['Ciudad Jardín', 1, 1], ['Carretera de Cádiz', 1, 3], ['Puerto de la Torre', 1, 1], ['La Malagueta', 1, 2], ['Churriana', 1, 3], ['Campanillas', 1, 3],
+    ['Rincón Centro', 2, 5], ['La Cala del Moral', 2, 5], ['Torremolinos Centro', 3, 4], ['La Carihuela', 3, 4], ['Mollina Centro', 4, 6], ['Vélez Centro', 5, 5], ['Torre del Mar', 5, 5], ['Coín Centro', 6, 6]];
+  const DEMO_CHAINS = [[1, 'Mercadona', 'Supermercado', 14], [2, 'Dia', 'Tienda', 10], [3, 'Carrefour Market', 'Market', 7], [4, 'Lidl', 'Supermercado', 5], [5, 'Hipercor', 'Hiper', 4]];
+  let demoId = stores.length;
+  DEMO_CHAINS.forEach(([chain, label, model, total], chainIndex) => Array.from({ length: total }, (_, index) => DEMO_PLACES[(index * 5 + chainIndex * 3) % DEMO_PLACES.length]).forEach(([place, locality, zone], index) => {
+    demoId += 1; stores.push(S(demoId, chain, model, chain === 5 ? null : String(3000 + demoId * 7), `${label} ${place}${index >= DEMO_PLACES.length ? ' II' : ''}`, `C/ Ejemplo, ${demoId}`, locality, zone));
+  }));
   /* schedule (store_id, week_day 1-7, opening_time, closing_time) y schedule_exception */
   const schedules = stores.flatMap(s => [1, 2, 3, 4, 5, 6].map(d => ({ store: s.id, week_day: d, open: s.id === 10 ? '10:00' : '09:00', close: s.id === 10 ? '22:00' : '21:30' })));
   const scheduleExceptions = [{ id: 1, store: 9, date: '2026-11-21', open: '09:00', close: '14:00', closed: false }];

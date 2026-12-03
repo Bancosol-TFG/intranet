@@ -48,8 +48,16 @@ window.CampaignWizard = (() => {
   const stepDays = () => `${hint('Marcados por defecto los viernes y sábados de la semana. Las excepciones por cadena se añaden después en la ficha.')}
     <div class="cw-scroll">${datesBetween(W.data.start, W.data.end).map(d => check('day', d, W.days.includes(d), fmt(d))).join('')}</div>`;
 
-  const stepCollabs = () => `${hint(`${copies('collabs') ? `Marcados los que participaron en ${esc(source().code)}. ` : ''}Solo aparecen colaboradores validados. Entran como «Pendiente»: coordinación confirma si participan o no.`)}
-    ${search('Buscar colaborador…')}<div class="cw-scroll">${DB.collabs.filter(c => c.status === 'Validado').map(c => check('collab', c.id, W.collabs.includes(c.id), esc(c.name), esc(c.type))).join('')}</div>`;
+  const COLLAB_TYPES = ['Asociación', 'Centro educativo', 'Universidad', 'Entidad social', 'Administración pública', 'Empresa', 'Interno'];
+  const newCollabForm = () => `<div class="card card-pad new-collab"><div class="row" style="margin-bottom:12px"><b>Nueva entidad colaboradora</b><span class="spacer"></span>${btn('', { kind: 'ghost', size: 'sm', icon: 'x', act: 'cw-collab-cancel', title: 'Cancelar' })}</div>
+      <div class="form-grid">${field('Nombre', '<input class="input" id="nc-name" placeholder="Ej. Asociación Vecinal El Palo">')}
+        ${field('Tipo', `<select class="input" id="nc-type">${COLLAB_TYPES.map(type => `<option>${type}</option>`).join('')}</select>`)}
+        ${field('Persona de contacto', '<input class="input" id="nc-contact" placeholder="Nombre y apellidos">')}
+        ${field('Teléfono', '<input class="input" id="nc-phone" type="tel" placeholder="600 000 000">')}</div>
+      <div class="row" style="margin-top:12px"><span class="small muted">El resto de datos se completa después en su ficha.</span><span class="spacer"></span>${btn('Cancelar', { act: 'cw-collab-cancel' })}${btn('Añadir y marcar', { kind: 'primary', icon: 'check', act: 'cw-collab-save' })}</div></div>`;
+  const stepCollabs = () => `<div class="row" style="gap:16px"><div style="flex:1">${hint(`${copies('collabs') ? `Marcados los que participaron en ${esc(source().code)}. ` : ''}Solo aparecen colaboradores validados. Entran como «Pendiente»: coordinación confirma si participan o no.`)}</div>${W.addingCollab ? '' : btn('Añadir entidad colaboradora', { icon: 'plus', act: 'cw-collab-new' })}</div>
+    ${W.addingCollab ? newCollabForm() : ''}
+    ${search('Buscar colaborador…')}<div class="cw-scroll">${DB.collabs.filter(c => c.status === 'Validado').map(c => check('collab', c.id, W.collabs.includes(c.id), esc(c.name) + (W.createdCollabs?.includes(c.id) ? ' <span class="badge brand">Nueva</span>' : ''), esc(c.type))).join('')}</div>`;
 
   const storeName = e => e.store ? H().byId(DB.stores, e.store).name : `${H().chain(e.chain).name} ${e.rec.name || e.rec.address}`;
   const storeMeta = e => { const st = e.store && H().byId(DB.stores, e.store), locality = st ? st.locality : e.locality;
@@ -59,18 +67,26 @@ window.CampaignWizard = (() => {
   const ORIGIN_BADGE = { csv: badge('Del listado subido', 'info'), manual: badge('Añadida a mano', 'plain') };
   const stateChoice = (name, value) => `<div class="seg cw-seg">${Object.entries(STATE_LABEL).map(([v, l]) => `<label class="${v}"><input type="radio" name="${name}" value="${v}" ${value === v ? 'checked' : ''} hidden>${l}</label>`).join('')}</div>`;
 
-  const stepStores = () => { const src = source(), count = st => W.stores.filter(e => !st || e.state === st).length;
-    const filter = W.storeFilter || '', query = (W.storeQuery || '').trim().toLowerCase(), shown = W.stores.map((e, i) => [e, i]).filter(([e]) => !filter || e.state === filter);
-    const chip = (v, label) => `<button type="button" class="btn ${filter === v ? 'primary' : ''}" data-act="cw-store-filter" data-v="${v}">${label} (${count(v)})</button>`;
-    const row = (e, i) => { const text = storeSearchText(e);
-      return `<div class="list-item" data-name="${esc(text)}" ${query && !text.includes(query) ? 'style="display:none"' : ''}><div style="flex:1"><b class="small">${esc(storeName(e))}</b> ${ORIGIN_BADGE[e.origin] || ''}<div class="small muted">${storeMeta(e)}</div></div>${stateChoice(`store-state-${i}`, e.state)}</div>`; };
-    return `<div class="row" style="gap:16px"><p class="small muted" style="margin:0;flex:1">${copies('stores') ? `Ya están las tiendas que participaron en ${esc(src.code)}. Indica en cada una si participa en esta campaña.` : 'Sube el listado que te ha enviado cada cadena o añade las tiendas una a una.'}</p>
+  const STORE_FILTERS = [['', 'Todas'], ['in', 'Marcadas'], ['out', 'Sin marcar']];
+  const entryKey = e => e.store ? `s${e.store}` : `n${W.stores.indexOf(e)}`;
+  const storeEntries = () => { const listed = DB.stores.filter(st => !st.archived).map(st => W.stores.find(e => e.store === st.id) || { store: st.id, state: 'no' });
+    return [...W.stores.filter(e => !e.store), ...listed]; };
+  const entryChain = e => e.store ? H().byId(DB.stores, e.store).chain : e.chain;
+  const storeRow = e => { const st = e.store && H().byId(DB.stores, e.store), text = storeSearchText(e), zone = st ? H().zone(st.zone)?.name : '';
+    return `<label class="chain-store" data-name="${esc(text)}" data-in="${isIn(e) ? 1 : 0}"><input type="checkbox" class="check" data-cw-pick="${entryKey(e)}" data-chain="${entryChain(e)}" ${isIn(e) ? 'checked' : ''}>
+      <span style="flex:1;min-width:0"><b class="small">${esc(storeName(e))}</b> ${ORIGIN_BADGE[e.origin] || ''}<span class="small muted"> · ${st?.code ? esc(st.code) + ' · ' : ''}${storeMeta(e).split(' · ').slice(1).join(' · ')}${zone ? ` · ${esc(zone)}` : ''}</span></span></label>`; };
+  const chainGroup = (chain, entries) => { const picked = entries.filter(isIn).length;
+    return `<details class="chain-group" data-chain-group="${chain.id}" ${W.openChains?.includes(chain.id) ? 'open' : ''}><summary><input type="checkbox" class="check" data-cw-chain="${chain.id}" ${picked === entries.length ? 'checked' : ''} ${picked && picked < entries.length ? 'data-partial="1"' : ''} aria-label="Marcar todas las tiendas de ${esc(chain.name)}"><b>${esc(chain.name)}</b><span class="small muted" data-chain-count="${chain.id}">${picked} de ${entries.length}</span><span class="spacer"></span>${icon('chev')}</summary>
+      <div class="chain-stores">${entries.map(storeRow).join('')}</div></details>`; };
+  const stepStores = () => { const src = source(), entries = storeEntries(), picked = entries.filter(isIn).length, filter = W.storeFilter || '';
+    const shown = entries.filter(e => !filter || (filter === 'in') === isIn(e));
+    const chip = (value, label) => `<button type="button" class="btn sm ${filter === value ? 'primary' : ''}" data-act="cw-store-filter" data-v="${value}"><span>${label} (<span data-filter-count="${value}">${value === '' ? entries.length : value === 'in' ? picked : entries.length - picked}</span>)</span></button>`;
+    return `<div class="row" style="gap:16px"><p class="small muted" style="margin:0;flex:1">${copies('stores') ? `Marcadas las que participaron en ${esc(src.code)}.` : 'Marca las tiendas de cada cadena o sube el listado que te ha enviado.'} Las marcadas entran como «Sin confirmar».</p>
         ${btn('Subir listado de tiendas (Excel)', { kind: 'primary', icon: 'upload', act: 'cw-import' })}</div>
-      <div class="stack" style="gap:10px"><div style="position:relative"><input class="input" data-cw-store-search autocomplete="off" value="${esc(W.storeQuery || '')}" placeholder="Buscar o añadir tienda…" style="width:100%"><div class="cw-suggest" hidden></div></div>
-      ${W.stores.length ? `<div class="row wrap" style="gap:8px">${chip('', 'Todas')}${chip('participa', 'Participan')}${chip('pending', 'Pendientes')}${chip('no', 'No participan')}<span class="spacer"></span>
-          <span class="small muted">Marcar ${filter ? 'las mostradas' : 'todas'} como:</span>${Object.entries(STATE_LABEL).map(([v, l]) => btn(l, { size: 'sm', act: 'cw-store-all', data: `data-v="${v}"` })).join('')}</div>
-        <div class="cw-scroll">${shown.map(([e, i]) => row(e, i)).join('') || '<div class="card-pad small muted">No hay tiendas con este estado.</div>'}</div>`
-        : `<div class="card card-pad small muted" style="text-align:center">Todavía no hay tiendas en esta campaña.</div>`}</div>`; };
+      <div class="row wrap" style="gap:8px"><input class="input" data-cw-store-search autocomplete="off" value="${esc(W.storeQuery || '')}" placeholder="Buscar tienda, código o localidad…" style="flex:1;min-width:240px">${STORE_FILTERS.map(([value, label]) => chip(value, label)).join('')}</div>
+      <div class="small"><b data-picked-total>${picked}</b> tiendas marcadas</div>
+      <div class="cw-scroll chain-list">${DB.chains.map(chain => [chain, shown.filter(e => entryChain(e) === chain.id)]).filter(([, list]) => list.length).map(([chain, list]) => chainGroup(chain, list)).join('') || '<div class="card-pad small muted">No hay tiendas con este filtro.</div>'}
+        <div class="card-pad small muted" data-no-match hidden>Ninguna tienda coincide con la búsqueda.</div></div>`; };
 
   const coordinators = () => DB.users.filter(u => u.role === 'coord');
   const zonesOf = userId => DB.zones.filter(z => (W.zones[z.id] || []).includes(userId));
@@ -98,9 +114,9 @@ window.CampaignWizard = (() => {
     const edit = step => `<td style="text-align:right">${btn('Cambiar', { kind: 'ghost', size: 'sm', act: 'cw-goto', data: `data-step="${step}"` })}</td>`;
     return `<div class="table-wrap"><table><tbody>
       <tr><td>Nombre</td><td><b>${esc(W.data.name)}</b> ${esc(W.data.code)}</td>${edit(1)}</tr><tr><td>Fechas</td><td>Del ${UI.fmtDate(W.data.start, long)} al ${UI.fmtDate(W.data.end, long)} · ${W.days.length} días con voluntarios en tienda</td>${edit(2)}</tr>
-      <tr><td>Colaboradores</td><td>${W.collabs.length} (entran como «Pendiente»)</td>${edit(3)}</tr><tr><td>Tiendas</td><td>${participa} participan${pending ? ` · ${pending} pendientes` : ""}${created ? ` · ${created} nuevas del listado subido` : ''}</td>${edit(4)}</tr>
+      <tr><td>Colaboradores</td><td>${W.collabs.length} (entran como «Pendiente»)</td>${edit(3)}</tr><tr><td>Tiendas</td><td>${on.length} tiendas · entran como «Sin confirmar»${created ? ` · ${created} nuevas del listado subido` : ''}</td>${edit(4)}</tr>
       <tr><td>Coordinación</td><td>${DB.zones.length - free.length} de ${DB.zones.length} zonas con coordinador</td>${edit(5)}</tr></tbody></table></div>
-      <div class="stack" style="margin-top:12px">${free.length ? warn(`${free.length} zonas sin coordinador: ${free.map(z => esc(z.name)).join(', ')}`) : ''}${pending ? warn(`${pending} tiendas quedan pendientes de confirmar participación`) : ''}${on.length ? '' : warn('La campaña se crea sin tiendas')}</div>
+      <div class="stack" style="margin-top:12px">${free.length ? warn(`${free.length} zonas sin coordinador: ${free.map(z => esc(z.name)).join(', ')}`) : ''}${on.length ? warn(`${on.length} tiendas quedan sin confirmar: coordinación confirma si participan`) : ''}${on.length ? '' : warn('La campaña se crea sin tiendas')}</div>
       <div class="card card-pad small muted" style="margin-top:16px;background:var(--info-bg);border-color:transparent">${icon('alert')} La campaña se crea como <b>Planificada</b>. Se activa desde su ficha.</div>`; };
 
   const fitLists = () => { const list = document.querySelector('.cw-scroll'); if (!list) return; list.style.maxHeight = 'none';
@@ -124,20 +140,19 @@ window.CampaignWizard = (() => {
       if (prevCopy !== `${W.data.copyFrom}|${W.data.start}|${W.data.end}|${W.data.copy}`) applyDefaults(); }
     if (W.step === 2) W.days = fd.getAll('day');
     if (W.step === 3) W.collabs = fd.getAll('collab').map(Number);
-    if (W.step === 4) {
-      W.stores.forEach((e, i) => { e.state = fd.get(`store-state-${i}`) || e.state; });
-    } };
+    };
 
   const applyDefaults = () => { const src = source();
     W.days = weekendDays(datesBetween(W.data.start, W.data.end));
     W.zones = {}; if (copies('zones')) DB.zoneAssignments.filter(z => z.campaign === src.id).forEach(z => (W.zones[z.zone] ||= []).push(z.user));
     W.collabs = copies('collabs') ? DB.collabParticipation.filter(p => p.campaign === src.id).map(p => p.collab) : [];
     W.stores = W.stores.filter(e => e.origin !== 'copy');
-    if (copies('stores')) Object.entries(src.participation).filter(([, v]) => v === true).forEach(([id]) => { if (!W.stores.some(e => e.store === Number(id))) W.stores.push({ store: Number(id), state: 'participa', origin: 'copy' }); }); };
+    if (copies('stores')) Object.entries(src.participation).filter(([, v]) => v === true).forEach(([id]) => { if (!W.stores.some(e => e.store === Number(id))) W.stores.push({ store: Number(id), state: 'pending', origin: 'copy' }); }); };
 
   const addImported = records => { const added = [];
     records.forEach(r => { const known = r.existing ? W.stores.find(e => e.store === r.existing) : W.stores.find(e => !e.store && e.chain === r.chain && e.rec.code === r.rec.code);
-      if (!known) added.push(r.existing ? { store: r.existing, state: r.state, origin: 'csv' } : { chain: r.chain, rec: r.rec, locality: r.locality, state: r.state, origin: 'csv' }); });
+      if (known) known.state = 'pending';
+      else added.push(r.existing ? { store: r.existing, state: 'pending', origin: 'csv' } : { chain: r.chain, rec: r.rec, locality: r.locality, state: 'pending', origin: 'csv' }); });
     W.stores.unshift(...added);
     return { total: records.length, added: added.length }; };
 
@@ -163,9 +178,26 @@ window.CampaignWizard = (() => {
     box.hidden = !q || (!hits.length && listHasMatches);
     box.innerHTML = hits.length ? `<div class="cw-suggest-title">No están en la campaña. Pulsa para añadirla:</div>${hits.map(st => `<button type="button" data-act="cw-add-store" data-id="${st.id}">${icon('plus')}<span><b>${esc(st.name)}</b><span class="muted"> · ${esc(H().loc(st.locality)?.name || '')}</span></span></button>`).join('')}`
       : `<div class="small muted" style="padding:10px 12px">Ninguna tienda coincide con «${esc(input.value.trim())}».</div>`; };
-  const searchStores = input => { W.storeQuery = input.value; const q = input.value.trim().toLowerCase(), rows = [...document.querySelectorAll('.cw-scroll > [data-name]')];
-    rows.forEach(row => { row.style.display = !q || row.dataset.name.includes(q) ? '' : 'none'; });
-    suggestStores(input, q, rows.some(row => row.style.display !== 'none')); };
+  const searchStores = input => { W.storeQuery = input.value; const q = input.value.trim().toLowerCase(); let any = false;
+    document.querySelectorAll('.chain-group').forEach(group => { let hits = 0;
+      group.querySelectorAll('.chain-store').forEach(row => { const show = !q || row.dataset.name.includes(q); row.style.display = show ? '' : 'none'; hits += show; });
+      group.style.display = hits ? '' : 'none'; if (q) group.open = hits > 0; any ||= hits > 0; }); requestAnimationFrame(fitLists);
+    const empty = document.querySelector('[data-no-match]'); if (empty) empty.hidden = any; };
+  const findEntry = key => key.startsWith('s') ? W.stores.find(e => e.store === Number(key.slice(1))) : W.stores[Number(key.slice(1))];
+  const setPicked = (key, on) => { const entry = findEntry(key);
+    if (entry) entry.state = on ? 'pending' : 'no'; else if (on) W.stores.push({ store: Number(key.slice(1)), state: 'pending', origin: 'manual' }); };
+  const syncCounts = () => { const boxes = [...document.querySelectorAll('[data-cw-pick]')];
+    document.querySelectorAll('[data-cw-chain]').forEach(toggle => { const mine = boxes.filter(box => box.dataset.chain === toggle.dataset.cwChain), on = mine.filter(box => box.checked).length;
+      toggle.checked = on === mine.length; toggle.indeterminate = on > 0 && on < mine.length; document.querySelector(`[data-chain-count="${toggle.dataset.cwChain}"]`).textContent = `${on} de ${mine.length}`; });
+    const picked = storeEntries().filter(isIn).length, total = storeEntries().length;
+    document.querySelector('[data-picked-total]').textContent = picked;
+    document.querySelector('[data-filter-count="in"]').textContent = picked; document.querySelector('[data-filter-count="out"]').textContent = total - picked; };
+  document.addEventListener('change', e => {
+    if (e.target.dataset.cwPick) { setPicked(e.target.dataset.cwPick, e.target.checked); syncCounts(); }
+    if (e.target.dataset.cwChain) { e.target.closest('.chain-group').querySelectorAll('[data-cw-pick]').forEach(box => { if (box.closest('.chain-store').style.display !== 'none') { box.checked = e.target.checked; setPicked(box.dataset.cwPick, box.checked); } }); syncCounts(); }
+  });
+  document.addEventListener('toggle', e => { const id = Number(e.target.dataset?.chainGroup); if (!id || !W) return; const open = new Set(W.openChains || []); e.target.open ? open.add(id) : open.delete(id); W.openChains = [...open]; requestAnimationFrame(fitLists); }, true);
+  new MutationObserver(() => document.querySelectorAll('[data-cw-chain][data-partial]').forEach(box => { box.indeterminate = true; box.removeAttribute('data-partial'); })).observe(document.body, { childList: true, subtree: true });
   document.addEventListener('click', e => { if (!e.target.closest('.cw-suggest, [data-cw-store-search]')) document.querySelectorAll('.cw-suggest').forEach(box => { box.hidden = true; }); });
   document.addEventListener('input', e => { if (e.target.matches('[data-cw-filter]')) filterZones();
     if (e.target.matches('[data-cw-pick-filter]')) { const q = e.target.value.toLowerCase().trim(); document.querySelectorAll('#cw-pick > *').forEach(row => { row.style.display = !q || row.dataset.name.includes(q) ? '' : 'none'; }); } if (e.target.matches('[data-cw-store-search]')) searchStores(e.target); });
@@ -173,6 +205,15 @@ window.CampaignWizard = (() => {
     readStep(); if (W.step === 1 && ['copyMode', 'copyFrom', 'copy'].includes(e.target.name)) renderRef(); if (W.step === 4 && e.target.name.startsWith('store')) renderRef(); });
 
   const actions = (render, go, toast) => { renderRef = render; toastRef = toast; return {
+    'cw-collab-new': () => { readStep(); W.addingCollab = true; render(); document.getElementById('nc-name')?.focus(); },
+    'cw-collab-cancel': () => { readStep(); W.addingCollab = false; render(); },
+    'cw-collab-save': () => { const value = id => document.getElementById(id).value.trim(), name = value('nc-name');
+      if (!name) return toast('Escribe el nombre de la entidad');
+      readStep();
+      const id = Math.max(0, ...DB.collabs.map(c => c.id)) + 1;
+      DB.collabs.push({ id, name, type: value('nc-type'), status: 'Validado', address: '', locality: 1, capacity: 0, coords: [], localities: [], ownsVolunteers: false, oneCampaign: false, stores: [] });
+      if (value('nc-contact')) DB.contacts.push({ id: Math.max(0, ...DB.contacts.map(c => c.id)) + 1, collab: id, level: 'Responsable colaborador', name: value('nc-contact'), phone: value('nc-phone'), email: '' });
+      W.collabs.push(id); W.createdCollabs = [...(W.createdCollabs || []), id]; W.addingCollab = false; render(); toast(`<b>${esc(name)}</b> añadida y marcada para la campaña`); },
     'cw-cancel': () => { W = null; go('campanas'); },
     'cw-back': () => { readStep(); W.step--; render(); },
     'cw-goto': d => { W.step = Number(d.step); render(); },
@@ -185,7 +226,7 @@ window.CampaignWizard = (() => {
       render(); window.scrollTo?.(0, 0); },
     'cw-add-store': d => { readStep(); const st = H().byId(DB.stores, d.id);
       W.stores.unshift({ store: st.id, state: 'pending', origin: 'manual' }); W.storeFilter = ''; W.storeQuery = ''; render(); toast(`<b>${esc(st.name)}</b> añadida como pendiente`); },
-    'cw-store-filter': d => { readStep(); W.storeFilter = d.v; render(); },
+    'cw-store-filter': d => { W.storeFilter = d.v; render(); },
     'cw-store-all': d => { readStep(); W.stores.filter(e => !W.storeFilter || e.state === W.storeFilter).forEach(e => { e.state = d.v; }); render(); },
     'cw-zone-del': d => { setZone(Number(d.z), Number(d.u), false); render(); },
     'cw-zone-pick': d => zonePicker(Number(d.u)),
