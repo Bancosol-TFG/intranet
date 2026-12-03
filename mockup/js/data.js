@@ -7,7 +7,7 @@ window.DB = (() => {
     { id: 'admin', name: 'Administración', desc: 'Máximo responsable, responsable de campaña y administrador del sistema. Ve y modifica todo.', color: '#e8590c' },
     { id: 'coord', name: 'Coordinación', desc: 'Coordina las zonas que tiene asignadas en cada campaña y gestiona los voluntarios de Bancosol.', color: '#2563eb' },
     { id: 'rcol', name: 'Responsable de colaborador', desc: 'Gestiona los voluntarios y grupos de su entidad y los asigna en sus tiendas.', color: '#7c3aed' },
-    { id: 'rtienda', name: 'Responsable de grupo', desc: 'Líder de un grupo de su entidad: consulta los turnos de su grupo y registra incidencias.', color: '#0f9d58' },
+    { id: 'rtienda', name: 'Responsable de grupo', desc: 'Líder de un grupo de su entidad: asigna personas en los turnos que le delegan y registra incidencias.', color: '#0f9d58' },
   ];
   const permissions = [
     ['campaigns.manage', 'Crear y configurar campañas'], ['catalogs.manage', 'Gestionar zonas, localidades y catálogos'], ['stores.import', 'Importar y confirmar tiendas'],

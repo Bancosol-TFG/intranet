@@ -102,7 +102,7 @@ window.UI = (() => {
   /* Ayuda contextual: el botón «?» abre el panel con la ayuda de la vista actual */
   const HELP = {
     inicio: 'Resumen de la campaña activa: avisos, turnos sin cubrir y actividad reciente.',
-    turnos: 'Calendario de la campaña activa. Selecciona un turno y arrastra o elige en el panel derecho los grupos o voluntarios compatibles.',
+    turnos: 'El blanco marca franjas disponibles y el gris, horas fuera de turno. Administración y Coordinación pueden asignar una entidad completa o un grupo; el responsable de colaborador gestiona grupos y personas; el responsable de grupo solo ve las franjas que le han delegado. Administración ve la cobertura junto al grupo o colaborador asignado, sin detalles de las personas.',
     incidencias: 'Incidencias de la campaña activa por tipo. Cada tipo tiene sus propias acciones.',
     campanas: 'Crea campañas con el asistente. La coordinación se asigna en un paso final opcional.',
     tiendas: 'Catálogo de tiendas. La participación (pendiente, participa, no participa) es por campaña.',

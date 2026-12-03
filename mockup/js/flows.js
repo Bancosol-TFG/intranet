@@ -22,8 +22,10 @@ window.Flows = (() => {
       ['coord', 'Gestionar voluntariado independiente', 'Bancosol actúa como colaborador de sus propios voluntarios.', 'voluntarios'],
       ['rcol', 'Confirmar la propuesta de bajas', 'La app propone quién lleva varias campañas sin participar; lo confirma el responsable de cada colaborador.', 'voluntarios'] ] },
     { t: 'Turnos', i: 'clock', steps: [
-      ['coord', 'Asignar grupos, entidades o independientes a turnos', 'Calendario semanal por tienda. Turnos libres además de mañana y tarde; se indica cuántas personas van y se puede superar la capacidad con aviso.', 'turnos'],
-      ['rcol', 'Asignar sus grupos en sus tiendas', 'En sus tiendas de la campaña. Los cambios avisan a líderes, responsables y coordinación, con motivo.', 'turnos'] ] },
+      ['admin', 'Consultar cobertura y asignar grupos', 'Puede asignar grupos o colaboradores completos; ve la cobertura junto al grupo o colaborador, sin el detalle de las personas.', 'turnos'],
+      ['coord', 'Asignar grupos, entidades o independientes a turnos', 'Puede asignar una entidad completa o grupos en las tiendas de su ámbito.', 'turnos'],
+      ['rcol', 'Asignar personas o delegar turnos', 'Asigna personas de sus grupos o delega un turno al responsable del grupo para que distribuya a sus personas.', 'turnos'],
+      ['rtienda', 'Asignar personas de su grupo', 'Solo ve las franjas que le han delegado y puede asignar ahí a las personas de su grupo.', 'turnos'] ] },
     { t: 'Días de campaña', i: 'alert', steps: [
       ['rtienda', 'Consultar los turnos de su grupo', 'Dónde y cuándo va su grupo.', 'inicio'],
       ['rtienda', 'Registrar incidencias', 'Ausencias, no presentados, falta de petos…', 'turnos'],

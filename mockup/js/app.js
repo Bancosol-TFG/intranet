@@ -2,7 +2,7 @@
 (() => {
   const { esc, icon, avatar, btn, badge, drawer, modal, confirm, close, toast, form, readForm } = UI;
   const { R, byId, filled, can, scope, toPurge, asgText, storeSub, gsize, iconBox } = Views.helpers;
-  const READ_ONLY_CAMPAIGN_ACTIONS = new Set(['go', 'go-filter', 'filter', 'open-shift', 'cal-store', 'shift-open', 'shift-detail', 'campaign-collab-shifts', 'campaign-collab-shift-detail', 'group-shifts', 'group-shift-detail', 'export']);
+  const READ_ONLY_CAMPAIGN_ACTIONS = new Set(['go', 'go-filter', 'filter', 'open-shift', 'cal-store', 'store-picker', 'shift-open', 'shift-detail', 'campaign-collab-shifts', 'campaign-collab-shift-detail', 'group-shifts', 'group-shift-detail', 'export']);
   const app = document.getElementById('app');
   const TOUR_HEADER = '.page-head, main.content > .row.wrap';
   const TOUR_GUIDES = {
@@ -48,9 +48,10 @@
     ],
     turnos: [
       { selector: TOUR_HEADER, title: 'Turnos de la campaña', text: 'Consulta los horarios y la capacidad de las tiendas de tu ámbito.' },
-      { selector: '.tabs', title: 'Elige cómo consultar', text: 'Cambia entre el calendario por tienda y el listado de tiendas.' },
-      { selector: '.fade-in .toolbar', title: 'Filtra la vista', text: 'Selecciona día, cobertura, zona o tienda para localizar los turnos que buscas.' },
-      { selector: '.cal, .side-pick, .fade-in .table-wrap, .fade-in .shift', title: 'Consulta y asigna', text: 'Abre un turno para ver sus asignaciones; si tu rol puede gestionarlo, aquí aparecerán sus controles.' },
+      { selector: '.fade-in > .row .seg', title: 'Elige cómo consultar', text: 'Cambia entre el calendario por tienda y los listados de turnos o tiendas.' },
+      { selector: '.store-picker-trigger', title: 'Busca una tienda', text: 'Abre el selector para buscar por nombre o código y filtrar por cadena, zona, localidad y cobertura.' },
+      { selector: '.cal', title: 'Elige una franja', text: 'Las zonas blancas están disponibles para asignar; las grises quedan fuera de los turnos. Las tarjetas muestran grupos y colaboradores ya asignados.' },
+      { selector: '.side-pick', title: 'Asigna grupos y colaboradores', text: 'Arrastra una opción a un espacio blanco para ocupar el tramo libre completo. También puedes hacer clic o arrastrar sobre el calendario y después elegir una opción aquí.' },
     ],
     colaboradores: [
       { selector: TOUR_HEADER, title: 'Colaboradores', text: 'Consulta las entidades de tu ámbito y su estado en la campaña.' },

@@ -32,7 +32,7 @@ window.Views = (() => {
   const overlaps = (a, b) => a.date === b.date && a.start < b.end && b.start < a.end;
   const memberClashes = (g, s) => g.members.filter(vid => DB.shifts.some(x => x.id !== s.id && overlaps(x, s) && x.assignments.some(a => (a.kind === 'vol' && a.vol === vid) || (a.kind === 'group' && a.group !== g.id && byId(DB.groups, a.group)?.members.includes(vid)))));
   const asgPeople = x => x.kind === 'vol' ? 1 : x.kind === 'group' ? Number(x.people ?? gsize(byId(DB.groups, x.group))) : Number(x.people);
-  const filled = s => s.assignments.reduce((a, x) => a + asgPeople(x), 0);
+  const filled = s => s.assignments.reduce((a, x) => a + (x.forGroup ? 0 : asgPeople(x)), 0);
   const coverage = s => { const f = filled(s); return f === 0 ? 'Sin cubrir' : f >= s.capacity ? 'Cubierto' : 'Parcial'; };
   const covTone = s => ({ 'Sin cubrir': 'danger', Parcial: 'warn', Cubierto: 'ok' })[coverage(s)];
   const part = (c, sid) => { const v = c.participation[sid]; if (v === true) return 'Participa'; if (v === false) return 'No participa'; const st = byId(DB.stores, sid); return c.sources.some(x => x.chain === st?.chain) ? 'Participa' : 'Pendiente'; };
