@@ -7,7 +7,7 @@ window.DB = (() => {
     { id: 'admin', name: 'Administración', desc: 'Máximo responsable, responsable de campaña y administrador del sistema. Ve y modifica todo.', color: '#e8590c' },
     { id: 'coord', name: 'Coordinación', desc: 'Coordina las zonas que tiene asignadas en cada campaña y gestiona los voluntarios de Bancosol.', color: '#2563eb' },
     { id: 'rcol', name: 'Responsable de colaborador', desc: 'Gestiona los voluntarios y grupos de su entidad y los asigna en sus tiendas.', color: '#7c3aed' },
-    { id: 'rtienda', name: 'Responsable de grupo', desc: 'Líder de un grupo de su entidad: consulta los turnos de su grupo y registra incidencias.', color: '#0f9d58' },
+    { id: 'rtienda', name: 'Responsable de grupo', desc: 'Líder de un grupo de su entidad: asigna personas en los turnos que le delegan y registra incidencias.', color: '#0f9d58' },
   ];
   const permissions = [
     ['campaigns.manage', 'Crear y configurar campañas'], ['catalogs.manage', 'Gestionar zonas, localidades y catálogos'], ['stores.import', 'Importar y confirmar tiendas'],
@@ -65,6 +65,13 @@ window.DB = (() => {
     S(9, 2, 'Franquicia', '7309', 'Dia Mollina', 'Avda. de la Cacería del Rey, 12', 4, 6), S(10, 3, 'Hiper', null, 'Carrefour Rosaleda', 'Av. Luis Buñuel, 6', 1, 1, 2),
     S(11, 3, 'Market', '4521', 'Carrefour Market El Palo', 'Av. Juan Sebastián Elcano, 140', 1, 2), S(12, 4, 'Supermercado', null, 'Lidl Vélez-Málaga', 'Camino de Málaga, 40', 5, null),
   ];
+  const DEMO_PLACES = [['Teatinos', 1, 3], ['Cruz de Humilladero', 1, 1], ['El Palo', 1, 2], ['Pedregalejo', 1, 2], ['Ciudad Jardín', 1, 1], ['Carretera de Cádiz', 1, 3], ['Puerto de la Torre', 1, 1], ['La Malagueta', 1, 2], ['Churriana', 1, 3], ['Campanillas', 1, 3],
+    ['Rincón Centro', 2, 5], ['La Cala del Moral', 2, 5], ['Torremolinos Centro', 3, 4], ['La Carihuela', 3, 4], ['Mollina Centro', 4, 6], ['Vélez Centro', 5, 5], ['Torre del Mar', 5, 5], ['Coín Centro', 6, 6]];
+  const DEMO_CHAINS = [[1, 'Mercadona', 'Supermercado', 14], [2, 'Dia', 'Tienda', 10], [3, 'Carrefour Market', 'Market', 7], [4, 'Lidl', 'Supermercado', 5], [5, 'Hipercor', 'Hiper', 4]];
+  let demoId = stores.length;
+  DEMO_CHAINS.forEach(([chain, label, model, total], chainIndex) => Array.from({ length: total }, (_, index) => DEMO_PLACES[(index * 5 + chainIndex * 3) % DEMO_PLACES.length]).forEach(([place, locality, zone], index) => {
+    demoId += 1; stores.push(S(demoId, chain, model, chain === 5 ? null : String(3000 + demoId * 7), `${label} ${place}${index >= DEMO_PLACES.length ? ' II' : ''}`, `C/ Ejemplo, ${demoId}`, locality, zone));
+  }));
   /* schedule (store_id, week_day 1-7, opening_time, closing_time) y schedule_exception */
   const schedules = stores.flatMap(s => [1, 2, 3, 4, 5, 6].map(d => ({ store: s.id, week_day: d, open: s.id === 10 ? '10:00' : '09:00', close: s.id === 10 ? '22:00' : '21:30' })));
   const scheduleExceptions = [{ id: 1, store: 9, date: '2026-11-21', open: '09:00', close: '14:00', closed: false }];
@@ -182,6 +189,10 @@ window.DB = (() => {
   localities.forEach(l => { l.aliases = []; });
   const collabRequests = [{ id: 1, collab: 3, by: 6, date: '2026-11-09', changes: { address: 'Plaza Al-Ándalus, 3', capacity: 25 }, note: 'Nos hemos mudado de edificio y este año somos más.', status: 'Pendiente' }];
   const storeRequests = [{ id: 1, store: 2, by: 2, date: '2026-11-10', changes: { address: 'C/ Camino de Suárez, 24', checkout_shelfs: 2 }, note: 'Han ampliado la tienda y la entrada ahora está en el 24.', status: 'Pendiente' }];
-  return { audit, catalogRequests, collabRequests, notifications, importHistory, storeRequests, roles, permissions, rolePerms, zones, localities, chains, campaignTypes, reportTypes, users, stores, schedules, scheduleExceptions, collabs, contacts, volunteers, groups,
+  const chainRequests = [
+    { id: 1, chain: 4, by: 3, date: '2026-11-08', changes: { close: '22:00' }, note: 'El horario de cierre se amplía durante la campaña.', status: 'Pendiente' },
+    { id: 2, chain: 5, by: 6, date: '2026-11-07', changes: { code: 'ECI-01' }, note: 'Proponen un código común para identificar sus centros.', status: 'Pendiente' },
+  ];
+  return { audit, catalogRequests, chainRequests, collabRequests, notifications, importHistory, storeRequests, roles, permissions, rolePerms, zones, localities, chains, campaignTypes, reportTypes, users, stores, schedules, scheduleExceptions, collabs, contacts, volunteers, groups,
     campaigns, zoneAssignments, collabParticipation, history, shifts, reports, activity, importTemplates, settings };
 })();

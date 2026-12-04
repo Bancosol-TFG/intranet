@@ -22,6 +22,7 @@ window.UI = (() => {
     upload: '<path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>', map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/>', route: '<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h8a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h8"/>', building: '<path d="M4 21V5l8-3 8 3v16M9 21v-4h6v4M8 9h.01M12 9h.01M16 9h.01M8 13h.01M12 13h.01M16 13h.01"/>', file: '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5"/>',
     lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
     link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>', menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+    more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>',
     grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
     list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>', sparkle: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
     copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
@@ -49,7 +50,28 @@ window.UI = (() => {
   const empty = (title, text, action = '') => `<div class="empty"><div class="ic">${icon('box')}</div><h3>${esc(title)}</h3><p class="small">${esc(text)}</p>${action}</div>`;
 
   const pageHead = (title, sub, actions = '', eyebrow = '') =>
-    `<div class="page-head"><div>${eyebrow ? `<div class="eyebrow">${esc(eyebrow)}</div>` : ''}<h1>${esc(title)}</h1>${sub ? `<p>${sub}</p>` : ''}</div><div class="row wrap">${actions}</div></div>`;
+    `<div class="page-head"><div class="page-title"><h1>${esc(title)}</h1>${typeof sub === 'number' ? `<span class="page-count">${sub}</span>` : ''}</div>${actions ? `<div class="page-actions">${actions}</div>` : ''}</div>`;
+
+  const searchBox = (key, placeholder, value = '') =>
+    `<div class="input-icon data-search">${icon('search')}<input class="input" type="search" placeholder="${esc(placeholder)}" data-filter="${key}" value="${esc(value)}"></div>`;
+
+  const filterSelect = (key, allLabel, options, value = '') =>
+    `<select class="input filter-select ${value ? 'active' : ''}" data-filter="${key}" aria-label="${esc(allLabel)}"><option value="">${esc(allLabel)}</option>${options.map(([optionValue, label]) => `<option value="${esc(optionValue)}" ${String(optionValue) === String(value) ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
+
+  const viewToggle = (key, value, options) =>
+    `<div class="seg view-toggle" role="group" aria-label="Cambiar vista">${options.map(([optionValue, label, ic]) => `<button class="${value === optionValue ? 'active' : ''}" data-act="filter" data-k="${key}" data-v="${optionValue}" title="${esc(label)}" aria-label="${esc(label)}">${icon(ic)}</button>`).join('')}</div>`;
+
+  const subTabs = items =>
+    `<div class="tabs">${items.map(({ label, active, count, data }) => `<button class="tab ${active ? 'active' : ''}" ${data}>${esc(label)}${count == null ? '' : `<span class="tab-count">${count}</span>`}</button>`).join('')}</div>`;
+
+  const filterTabs = (key, value, options) =>
+    subTabs(options.map(([optionValue, label, count]) => ({ label, count, active: (value || '') === optionValue, data: `data-act="filter" data-k="${key}" data-v="${optionValue}"` })));
+
+  const resultCount = (shown, total) => shown === total ? '' : `<span class="small muted">${shown} de ${total}</span>`;
+
+  const dataBar = (left, right = '') => `<div class="toolbar data-bar">${left}<span class="spacer"></span>${right}</div>`;
+
+  const bulkBar = (count, actions) => count ? `<div class="toolbar bulk-bar"><b class="small">${count} ${count === 1 ? 'seleccionada' : 'seleccionadas'}</b>${actions}<span class="spacer"></span>${btn('', { kind: 'ghost', size: 'sm', icon: 'x', act: 'clear-picked', title: 'Quitar selección' })}</div>` : '';
 
   const kpi = (label, value, ic, foot = '') => `<div class="card kpi"><div class="label">${esc(label)}<span class="ic">${icon(ic)}</span></div><div class="value">${value}</div><div class="small muted">${foot}</div></div>`;
 
@@ -101,7 +123,7 @@ window.UI = (() => {
   /* Ayuda contextual: el botón «?» abre el panel con la ayuda de la vista actual */
   const HELP = {
     inicio: 'Resumen de la campaña activa: avisos, turnos sin cubrir y actividad reciente.',
-    turnos: 'Calendario de la campaña activa. Selecciona un turno y arrastra o elige en el panel derecho los grupos o voluntarios compatibles.',
+    turnos: 'El blanco marca franjas disponibles y el gris, horas fuera de turno. Administración y Coordinación pueden asignar una entidad completa o un grupo; el responsable de colaborador gestiona grupos y personas; el responsable de grupo solo ve las franjas que le han delegado. Administración ve la cobertura junto al grupo o colaborador asignado, sin detalles de las personas.',
     incidencias: 'Incidencias de la campaña activa por tipo. Cada tipo tiene sus propias acciones.',
     campanas: 'Crea campañas con el asistente. La coordinación se asigna en un paso final opcional.',
     tiendas: 'Catálogo de tiendas. La participación (pendiente, participa, no participa) es por campaña.',
@@ -121,5 +143,5 @@ window.UI = (() => {
   const fmtDate = (d, opts = { day: 'numeric', month: 'short' }) => new Date(d + 'T12:00').toLocaleDateString('es-ES', opts);
   const fmtNum = n => Number(n).toLocaleString('es-ES');
 
-  return { help, link, esc, icon, avatar, badge, btn, progress, empty, pageHead, kpi, table, rowActions, form, readForm, drawer, modal, confirm, close, toast, fmtDate, fmtNum, initials };
+  return { help, link, esc, icon, avatar, badge, btn, progress, empty, pageHead, searchBox, filterSelect, viewToggle, subTabs, filterTabs, resultCount, dataBar, bulkBar, kpi, table, rowActions, form, readForm, drawer, modal, confirm, close, toast, fmtDate, fmtNum, initials };
 })();
