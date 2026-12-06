@@ -32,9 +32,21 @@ TanStack Query está conectado globalmente mediante `QueryClientProvider`. Cada 
 
 ## Organización del código
 
-`src/features/` agrupa el código por dominio: `auth`, `campaigns`, `collaborator` y `territory`. Cada módulo contiene sus páginas, componentes, hooks, operaciones de API, tipos y pruebas. `src/shared/` contiene el código usado por varios módulos, incluido el cliente HTTP en `shared/api/client.ts`. Los archivos de rutas permanecen en `src/routes/`.
+`src/app/` contiene la composición de la aplicación: el layout (`AppLayout`), la configuración de la navegación (`navigation.ts`) y el tema claro/oscuro. `src/shared/` contiene el código usado por varios módulos: el cliente HTTP en `shared/api/` y la biblioteca de componentes en `shared/components/`. Cada funcionalidad se creará en `src/features/<modulo>/` con sus páginas, componentes, hooks, operaciones de API, tipos y pruebas. Los archivos de rutas permanecen en `src/routes/`.
 
-Las operaciones de API se agrupan en objetos por recurso y usan el cliente compartido. Los componentes y pruebas se mantienen cerca de la funcionalidad que los utiliza. La skill `tfg-frontend-structure` recoge las convenciones propuestas para el equipo.
+La skill `tfg-frontend-structure` recoge las convenciones del equipo.
+
+## Interfaz
+
+Los estilos usan Tailwind CSS v4 y los iconos `lucide-react` (ADR-0024). Los tokens de diseño del mockup (colores, radios, sombras y tema oscuro) están en `src/index.css` y se usan como utilidades: `bg-surface`, `text-fg-2`, `border-line`, `bg-brand`, `text-danger`…
+
+La plantilla base (`AppShell`, `Sidebar` y `Topbar`) se monta en la ruta raíz. Para añadir una pantalla:
+
+1. Crear la ruta en `src/routes/`.
+2. Añadir o completar su entrada en `NAV_ITEMS` de `src/app/navigation.ts` con la propiedad `to`. Las entradas sin `to` aparecen deshabilitadas como pendientes.
+3. Componer la página con los componentes de `src/shared/components/`.
+
+Si ningún componente compartido encaja y el elemento se va a repetir en varias pantallas, se crea como componente genérico en `shared/components/`. Si solo lo usa una pantalla, se implementa en su feature.
 
 ## Conexión con la API
 

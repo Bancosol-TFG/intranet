@@ -9,3 +9,11 @@ Object.defineProperty(window, "scrollTo", { value: () => {}, writable: true });
 afterEach(() => {
   cleanup();
 });
+
+class ResizeObserverStub {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+vi.stubGlobal("ResizeObserver", ResizeObserverStub);

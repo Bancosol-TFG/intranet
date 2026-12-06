@@ -1,4 +1,7 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
+import { Card } from "../shared/components/Card";
+import { EmptyState } from "../shared/components/EmptyState";
+import { PageHeader } from "../shared/components/PageHeader";
 
 export const Route = createFileRoute("/")({
   component: HomePage,
@@ -8,12 +11,14 @@ export const Route = createFileRoute("/")({
 // oxlint-disable-next-line react/only-export-components
 function HomePage() {
   return (
-    <main className="page">
-      <h1>Intranet</h1>
-      <nav className="card-list">
-        <Link to="/campaigns">Campañas</Link>
-        <Link to="/campaign-types">Tipos de campaña</Link>
-      </nav>
-    </main>
+    <>
+      <PageHeader title="Inicio" />
+      <Card>
+        <EmptyState
+          title="Plantilla base de la intranet"
+          text="Cada feature compone su página con PageHeader, DataToolbar, DataTable y Drawer, y añade su entrada en la navegación."
+        />
+      </Card>
+    </>
   );
 }
