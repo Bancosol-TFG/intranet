@@ -37,6 +37,9 @@ El código que modifique roles o permisos debe llamar a `PermissionChangeTracker
 
 ## Frontend
 
-`frontend/src/shared/api/client.ts` añade el token a cada petición. Ante un 401 renueva la sesión una sola vez, aunque fallen varias peticiones a la vez, y repite la petición. Si no puede renovarla, redirige a `/login`.
+- `frontend/src/shared/api/client.ts` añade el token a cada petición. Ante un 401 renueva la sesión una sola vez, aunque fallen varias peticiones a la vez, y repite la petición. Si no puede renovarla, redirige a `/login`.
+- `frontend/src/shared/api/session.ts` guarda el token de acceso y el usuario actual en memoria y notifica los cambios de sesión a los componentes suscritos.
+- `frontend/src/features/auth/` implementa el acceso a la intranet (`/login`) y el cambio obligatorio de contraseña temporal (`/change-password`) con los componentes compartidos de `frontend/src/shared/components/` (ADR-0024).
+- `frontend/src/app/AppLayout.tsx` intenta recuperar la sesión al cargar la aplicación mediante `POST /auth/refresh`, redirige a `/login` si no hay sesión o a `/change-password` si `mustChangePassword` está activo, renderiza ambas rutas sin `AppShell` y conecta la acción **Cerrar sesión** de la barra superior (`Topbar`).
 
 La cookie es `Secure`: en desarrollo funciona en `localhost`, pero no en otro host servido por HTTP.
