@@ -43,6 +43,13 @@ Bancosol intranet, developed as a final degree project (TFG). The repository con
 - Keep functions short, reusable, and with a single clear responsibility.
 - Keep the code of the three developers consistent with each other.
 
+## Frontend interface
+
+- Style with Tailwind CSS using the design tokens in `frontend/src/index.css` (`brand`, `surface`, `line`, `fg`, `ok`, `warn`, `danger`, `info`…). Do not add CSS files or hard-coded colors when a token exists. Use `lucide-react` for icons (see ADR-0024).
+- Always build screens with the shared components in `frontend/src/shared/components/` first.
+- If no shared component fits, look for an existing one that can cover the case with a small, generic extension.
+- If none exists, decide whether the element will repeat across several screens or features. If it will, create it in `shared/components/` as a generic component. If it will not, implement it directly in the feature that uses it.
+
 ## Modules
 
 - Shared domain modules: `Users`, `Auth`, `Collaborator`, `Shops`, `Campaigns`, `Logs`, `Territory`, `Turns`, `Auditory`, `Notifications`, `Reports`. Backend, frontend, and the mobile app share these concepts.

@@ -2,6 +2,7 @@
 (() => {
   const { esc, icon, avatar, btn, badge, drawer, modal, confirm, close, toast, form, readForm } = UI;
   const { R, byId, filled, can, scope, toPurge, asgText, storeSub, gsize, iconBox } = Views.helpers;
+  const READ_ONLY_CAMPAIGN_ACTIONS = new Set(['go', 'go-filter', 'filter', 'open-shift', 'cal-store', 'store-picker', 'shift-open', 'shift-detail', 'campaign-collab-shifts', 'campaign-collab-shift-detail', 'group-shifts', 'group-shift-detail', 'export']);
   const app = document.getElementById('app');
   const TOUR_HEADER = '.page-head, main.content > .row.wrap';
   const TOUR_GUIDES = {
@@ -24,7 +25,7 @@
     ],
     campana: [
       { selector: TOUR_HEADER, title: 'Ficha de campaña', text: 'El encabezado identifica la campaña y muestra su estado y las acciones disponibles.' },
-      { selector: '.tabs', title: 'Cambia de sección', text: 'Usa estas pestañas para consultar el resumen, la participación de tiendas o el equipo.' },
+      { selector: '.sidebar .nav[data-to^="campanas/"]', title: 'Cambia de sección', text: 'Usa los accesos del menú lateral para consultar el resumen, las tiendas, la coordinación o los colaboradores de la campaña.' },
       { selector: '.fade-in .kpi, .fade-in .card', title: 'Revisa el contenido', text: 'Aquí se muestran los datos y tareas propios de la pestaña seleccionada.' },
       { selector: '.sidebar .nav[data-to="campanas"]', title: 'Volver a las campañas', text: 'Si quieres abrir otra campaña, vuelve al listado desde este acceso lateral.' },
     ],
@@ -47,9 +48,10 @@
     ],
     turnos: [
       { selector: TOUR_HEADER, title: 'Turnos de la campaña', text: 'Consulta los horarios y la capacidad de las tiendas de tu ámbito.' },
-      { selector: '.tabs', title: 'Elige cómo consultar', text: 'Cambia entre el calendario por tienda y el listado de tiendas.' },
-      { selector: '.fade-in .toolbar', title: 'Filtra la vista', text: 'Selecciona día, cobertura, zona o tienda para localizar los turnos que buscas.' },
-      { selector: '.cal, .side-pick, .fade-in .table-wrap, .fade-in .shift', title: 'Consulta y asigna', text: 'Abre un turno para ver sus asignaciones; si tu rol puede gestionarlo, aquí aparecerán sus controles.' },
+      { selector: '.fade-in > .row .seg', title: 'Elige cómo consultar', text: 'Cambia entre el calendario por tienda y los listados de turnos o tiendas.' },
+      { selector: '.store-picker-trigger', title: 'Busca una tienda', text: 'Abre el selector para buscar por nombre o código y filtrar por cadena, zona, localidad y cobertura.' },
+      { selector: '.cal', title: 'Elige una franja', text: 'Las zonas blancas están disponibles para asignar; las grises quedan fuera de los turnos. Las tarjetas muestran grupos y colaboradores ya asignados.' },
+      { selector: '.side-pick', title: 'Asigna grupos y colaboradores', text: 'Arrastra una opción a un espacio blanco para ocupar el tramo libre completo. También puedes hacer clic o arrastrar sobre el calendario y después elegir una opción aquí.' },
     ],
     colaboradores: [
       { selector: TOUR_HEADER, title: 'Colaboradores', text: 'Consulta las entidades de tu ámbito y su estado en la campaña.' },
@@ -153,37 +155,46 @@
   function saveSession(id) { try { if (id) sessionStorage.setItem('bs-user', String(id)); else sessionStorage.removeItem('bs-user'); } catch {} }
   try { const id = Number(sessionStorage.getItem('bs-user')); if (id) S.user = DB.users.find(u => u.id === id && u.status !== 'Inactivo') || null; } catch {}
   try { S.collapsed = localStorage.getItem('bs-side') === '1'; } catch {}
+  try { S.navCollapsed = JSON.parse(localStorage.getItem('bs-nav-groups') || '{}'); } catch { S.navCollapsed = {}; }
   Views.bind(S);
   document.documentElement.dataset.theme = S.theme;
 
   /* ---------- Navegación y permisos de ruta ---------- */
   /* Barra lateral: «Campaña actual» trabaja sobre la campaña activa; «Catálogo» es toda la base de datos; «Administración» la configura.
      Las entradas con `to` son accesos directos a una ruta concreta (p. ej. pestañas de la campaña activa). */
-  const AC = () => Views.helpers.activeCampaign().id;
+  const AC = () => Views.helpers.activeCampaign()?.id;
   const NAV = [
     { k: 'inicio', l: 'Inicio', i: 'home', roles: 'admin coord rcol rtienda' },
     { k: 'c-resumen', l: 'Resumen', i: 'flag', roles: 'admin coord', group: 'Campaña actual', to: () => `campanas/${AC()}` },
     { k: 'c-tiendas', l: 'Tiendas participantes', i: 'store', roles: 'admin coord', group: 'Campaña actual', to: () => `campanas/${AC()}/tiendas` },
     { k: 'c-coordinacion', l: 'Coordinación', i: 'map', roles: 'admin coord', group: 'Campaña actual', to: () => `campanas/${AC()}/coordinacion` },
     { k: 'c-colaboradores', l: 'Colaboradores', i: 'building', roles: 'admin coord', group: 'Campaña actual', to: () => `campanas/${AC()}/colaboradores` },
-    { k: 'turnos', l: 'Turnos', i: 'clock', roles: 'admin coord rcol rtienda', group: 'Campaña actual' },
     { k: 'grupos', l: 'Grupos', i: 'users', roles: 'admin coord rcol rtienda', group: 'Campaña actual' },
+    { k: 'turnos', l: 'Turnos', i: 'clock', roles: 'admin coord rcol rtienda', group: 'Campaña actual' },
     { k: 'incidencias', l: 'Incidencias', i: 'alert', roles: 'admin coord rcol rtienda', group: 'Campaña actual', count: () => { const ids = new Set(scope.shifts(S, Views.helpers.activeCampaign().id).map(s => s.id)); return DB.reports.filter(r => ids.has(r.shift) && !r.solved_by).length; } },
     { k: 'entidad', l: 'Mi entidad', i: 'building', roles: 'rcol', group: 'Campaña actual' },
     { k: 'voluntarios', l: 'Mis voluntarios', i: 'heart', roles: 'rcol', group: 'Campaña actual' },
-    { k: 'catalogos', l: 'Catálogo', i: 'list', roles: 'admin', group: 'Administración', to: () => 'tiendas' },
+    { k: 'cat-tiendas', l: 'Tiendas', i: 'store', roles: 'admin coord', group: 'Catálogo', to: () => 'tiendas' },
+    { k: 'cat-colaboradores', l: 'Colaboradores', i: 'building', roles: 'admin coord', group: 'Catálogo', to: () => 'colaboradores' },
+    { k: 'cat-voluntarios', l: 'Voluntarios', i: 'heart', roles: 'admin coord', group: 'Catálogo', to: () => 'voluntarios' },
+    { k: 'cat-zonas', l: 'Zonas', i: 'map', roles: 'admin coord', group: 'Catálogo', to: () => 'catalogos/zonas' },
+    { k: 'cat-localidades', l: 'Localidades', i: 'pin', roles: 'admin coord', group: 'Catálogo', to: () => 'catalogos/localidades' },
+    { k: 'cat-cadenas', l: 'Cadenas', i: 'building', roles: 'admin coord', group: 'Catálogo', to: () => 'catalogos/cadenas' },
+    { k: 'cat-tipos', l: 'Tipos de campaña', i: 'flag', roles: 'admin coord', group: 'Catálogo', to: () => 'catalogos/tipos' },
+    { k: 'cat-incidencias', l: 'Tipos de incidencia', i: 'alert', roles: 'admin coord', group: 'Catálogo', to: () => 'catalogos/incidencias' },
     { k: 'campanas', l: 'Campañas', i: 'cal', roles: 'admin coord', group: 'Administración' },
-    { k: 'k-solicitudes', l: 'Solicitudes', i: 'file', roles: 'admin', group: 'Administración', to: () => 'catalogos/solicitudes', count: () => DB.catalogRequests.filter(r => r.status === 'Pendiente').length },
     { k: 'historico', l: 'Histórico', i: 'clock', roles: 'admin', group: 'Administración' },
-    { k: 'usuarios', l: 'Usuarios y roles', i: 'shield', roles: 'admin', group: 'Administración' },
+    { k: 'solicitudes-cambio', l: 'Solicitudes', i: 'file', roles: 'admin', group: 'Administración', to: () => 'solicitudes-cambio/todos', count: () => [...DB.storeRequests, ...DB.collabRequests, ...DB.chainRequests].filter(r => r.status === 'Pendiente').length },
+    { k: 'usuarios', l: 'Usuarios', i: 'users', roles: 'admin', group: 'Administración', to: () => 'usuarios' },
+    { k: 'roles', l: 'Roles', i: 'shield', roles: 'admin', group: 'Administración', to: () => 'usuarios/roles' },
     { k: 'configuracion', l: 'Configuración', i: 'cog', roles: 'admin', group: 'Administración' },
     { k: 'flujos', l: 'Flujos de trabajo', i: 'route', roles: 'admin coord rcol rtienda', group: 'Ayuda' },
     { k: 'tutoriales', l: 'Tutoriales', i: 'help', roles: 'admin coord rcol rtienda', group: 'Ayuda' },
   ];
-  const DETAIL = { tiendas: 'admin coord', colaboradores: 'admin coord', voluntarios: 'admin coord rcol', tienda: 'admin coord rcol', zona: 'admin coord', localidad: 'admin coord', cadena: 'admin coord', grupo: 'admin coord rcol rtienda', voluntario: 'admin coord rcol', usuario: 'admin', importar: 'admin', perfil: 'admin coord rcol rtienda' };
+  const DETAIL = { tiendas: 'admin coord', colaboradores: 'admin coord', voluntarios: 'admin coord rcol', catalogos: 'admin coord', tienda: 'admin coord', zona: 'admin coord', localidad: 'admin coord', cadena: 'admin coord', grupo: 'admin coord rcol rtienda', voluntario: 'admin coord rcol', usuario: 'admin', importar: 'admin', perfil: 'admin coord rcol rtienda', 'seleccionar-campana': 'admin coord rcol rtienda' };
   const allowed = k => (DETAIL[k] || NAV.find(n => n.k === k)?.roles || '').split(' ').includes(S.user.role);
-  const TITLES = { ...Object.fromEntries(NAV.map(n => [n.k, n.l])), catalogos: 'Catálogo', tiendas: 'Tiendas', colaboradores: 'Colaboradores', voluntarios: 'Voluntarios', perfil: 'Mi perfil', importar: 'Importar tiendas', tienda: 'Tiendas', zona: 'Zonas', localidad: 'Localidades', cadena: 'Cadenas', grupo: 'Grupos', voluntario: 'Voluntarios', usuario: 'Usuarios' };
-  const PARENT = { tienda: 'tiendas', zona: 'catalogos/zonas', localidad: 'catalogos/localidades', cadena: 'catalogos/cadenas', grupo: 'grupos', voluntario: 'voluntarios', usuario: 'usuarios' };
+  const TITLES = { ...Object.fromEntries(NAV.map(n => [n.k, n.l])), catalogos: 'Catálogo', tiendas: 'Tiendas', colaboradores: 'Colaboradores', voluntarios: 'Voluntarios', perfil: 'Mi perfil', importar: 'Importar tiendas', tienda: 'Tiendas', zona: 'Zonas', localidad: 'Localidades', cadena: 'Cadenas', grupo: 'Grupos', voluntario: 'Voluntarios', usuario: 'Usuarios', roles: 'Roles y permisos', 'seleccionar-campana': 'Seleccionar campaña' };
+  const PARENT = { roles: 'usuarios', tienda: 'tiendas', zona: 'catalogos/zonas', localidad: 'catalogos/localidades', cadena: 'catalogos/cadenas', grupo: 'grupos', voluntario: 'voluntarios', usuario: 'usuarios' };
 
   /* ---------- Esquemas de formulario: relaciones siempre como selector de objetos ---------- */
   const PHONE = { pattern: '[6789][0-9]{8}', title: 'Teléfono español de 9 cifras (sin espacios)' };
@@ -426,34 +437,87 @@
       </div></div></div>`;
   }
 
-  const isAdminCat = p => S.user?.role === 'admin' && ['tiendas', 'colaboradores', 'voluntarios', 'catalogos'].includes(p) && !(p === 'catalogos' && route().a === 'solicitudes');
+  function disableCampaignMutations(container) {
+    container.querySelectorAll('[data-act]').forEach(el => {
+      if (READ_ONLY_CAMPAIGN_ACTIONS.has(el.dataset.act)) return;
+      if (el.matches('button, input, select, textarea')) el.disabled = true;
+      else { el.classList.add('readonly-control'); el.setAttribute('aria-disabled', 'true'); el.removeAttribute('data-act'); }
+    });
+    container.querySelectorAll('[data-act-change], button:not([data-act]), input:not([data-filter]), select:not([data-filter]), textarea').forEach(el => { el.disabled = true; });
+    container.querySelectorAll('[draggable="true"]').forEach(el => { el.draggable = false; });
+  }
   function render() {
     if (!S.user) return login();
     Shifts.bind(S, render);
     let { page, a, b } = route();
+    if (page === 'tiendas' && a === 'solicitudes') { page = 'solicitudes-cambio'; a = 'tiendas'; b = null; }
     if (!allowed(page)) page = 'inicio';
     const V = Views;
-    const views = { inicio: () => V.inicio(S), campanas: () => a === 'nueva' ? CampaignWizard.view(S) : a ? V.campana(S, a, b) : V.campanas(S), tiendas: () => V.tiendas(S, a), tienda: () => V.tienda(S, a), zona: () => V.zona(S, a), localidad: () => V.localidad(S, a), cadena: () => V.cadena(S, a),
+    const views = { inicio: () => V.inicio(S), campanas: () => a === 'nueva' ? CampaignWizard.view(S) : a ? V.campana(S, a, b) : V.campanas(S), 'seleccionar-campana': () => V.seleccionarCampana(), tiendas: () => V.tiendas(S, a), tienda: () => V.tienda(S, a), zona: () => V.zona(S, a), localidad: () => V.localidad(S, a), cadena: () => V.cadena(S, a),
       importar: () => Import.view(S), turnos: () => Shifts.view(S), colaboradores: () => a ? V.colaborador(S, a) : V.colaboradores(S), entidad: () => V.colaborador(S, S.user.collab),
       grupos: () => V.grupos(S), grupo: () => V.grupo(S, a), voluntarios: () => V.voluntarios(S), voluntario: () => V.voluntario(S, a), incidencias: () => V.incidencias(S),
-      usuarios: () => V.usuarios(S, a), usuario: () => V.usuario(S, a), perfil: () => V.perfil(S), catalogos: () => V.catalogos(S, a), configuracion: () => V.configuracion(S), flujos: () => Flows.view(S), tutoriales: () => V.tutoriales(S), historico: () => V.historico(S) };
+      'solicitudes-cambio': () => V.solicitudesCambio(S, a), usuarios: () => V.usuarios(S, a), roles: () => V.usuarios(S, 'roles'), usuario: () => V.usuario(S, a), perfil: () => V.perfil(S), catalogos: () => V.catalogos(S, a), configuracion: () => V.configuracion(S), flujos: () => Flows.view(S), tutoriales: () => V.tutoriales(S), historico: () => V.historico(S) };
     const r = V.helpers.role(S.user.role), mine = NAV.filter(n => n.roles.includes(S.user.role));
-    const here = [page, a, b].filter(Boolean).join('/'), exact = NAV.find(n => n.to?.() === here || (n.to && here.startsWith(n.to() + '/') && n.k.startsWith('k-') === false && n.k !== 'c-resumen'));
-    const active = isAdminCat(page) ? 'catalogos' : exact ? exact.k : NAV.some(n => n.k === page && !n.to) ? page : page === 'catalogos' ? (NAV.find(n => n.to?.() === here)?.k || 'catalogos') : (PARENT[page] || '').split('/')[0];
-    const navItem = n => { const c = n.count?.(), label = n.k === 'grupos' && S.user.role === 'rtienda' ? 'Mis grupos' : n.l; return `<button title="${label}" class="nav ${n.group === 'Campaña actual' ? 'sub' : ''} ${active === n.k ? 'active' : ''}" data-act="go" data-to="${n.to ? n.to() : n.k}">${icon(n.i)}<span class="lbl">${label}</span>${c ? `<span class="count">${c}</span>` : ''}</button>`; };
+    const here = [page, a, b].filter(Boolean).join('/'), exact = mine.find(n => n.to?.() === here) || mine.find(n => n.to && here.startsWith(n.to() + '/') && n.k.startsWith('k-') === false && n.k !== 'c-resumen');
+    const active = exact ? exact.k : NAV.some(n => n.k === page && !n.to) ? page : (PARENT[page] ? NAV.find(n => n.to?.() === PARENT[page])?.k : null) || (page === 'catalogos' ? NAV.find(n => n.to?.() === `catalogos/${a || 'zonas'}`)?.k : null) || page;
+    const campaignSelected = V.helpers.selectedCampaign(), pageCampaign = page === 'campanas' && a && a !== 'nueva' ? byId(DB.campaigns, a) : ['turnos', 'incidencias'].includes(page) && S.f.campaign ? byId(DB.campaigns, S.f.campaign) : campaignSelected;
+    const campaignReadOnly = pageCampaign?.status === 'Finalizada' && (page === 'campanas' && a && a !== 'nueva' || ['turnos', 'incidencias'].includes(page));
+    const navItem = n => { const disabled = n.group === 'Campaña actual' && !campaignSelected, c = disabled ? null : n.count?.(), label = n.k === 'grupos' && S.user.role === 'rtienda' ? 'Mis grupos' : n.l, target = disabled ? '' : n.to ? n.to() : n.k; return `<button title="${label}" class="nav ${n.group === 'Campaña actual' ? 'sub' : ''} ${active === n.k ? 'active' : ''}" ${disabled ? 'disabled aria-disabled="true"' : `data-act="go" data-to="${target}"`}>${icon(n.i)}<span class="lbl">${label}</span>${c ? `<span class="count">${c}</span>` : ''}</button>`; };
     const groups = [...new Set(mine.map(n => n.group || 'General'))];
-    const name = { campanas: () => a === 'nueva' ? 'Nueva campaña' : byId(DB.campaigns, a)?.name, colaboradores: () => byId(DB.collabs, a)?.name, tienda: () => byId(DB.stores, a)?.name, zona: () => byId(DB.zones, a)?.name, localidad: () => byId(DB.localities, a)?.name, cadena: () => byId(DB.chains, a)?.name, grupo: () => byId(DB.groups, a)?.code, voluntario: () => { const v = byId(DB.volunteers, a); return Views.helpers.canViewVolunteer(S, v) ? Views.helpers.vName(v) : 'Voluntario'; }, usuario: () => byId(DB.users, a)?.name }[page];
+    const name = { campanas: () => a === 'nueva' ? 'Nueva campaña' : byId(DB.campaigns, a)?.name, colaboradores: () => byId(DB.collabs, a)?.name, tienda: () => byId(DB.stores, a)?.name, zona: () => byId(DB.zones, a)?.name, localidad: () => byId(DB.localities, a)?.name, cadena: () => byId(DB.chains, a)?.name, grupo: () => byId(DB.groups, a)?.code, voluntario: () => { const volunteer = byId(DB.volunteers, a); return Views.helpers.canViewVolunteer(S, volunteer) ? Views.helpers.vName(volunteer) : 'Voluntario'; }, usuario: () => byId(DB.users, a)?.name, usuarios: () => a === 'roles' ? 'Roles y permisos' : '', roles: () => 'Roles y permisos', 'solicitudes-cambio': () => ({ todos: 'Todos', tiendas: 'Tiendas', colaboradores: 'Colaboradores', cadenas: 'Cadenas' })[a] || '' }[page];
     const sub = a && name ? name() : '';
-    const parent = PARENT[page] && allowed(PARENT[page].split('/')[0]) ? PARENT[page] : page;
-    const campaignBreadcrumb = ['turnos', 'grupos', 'incidencias'].includes(page);
+    const campaignScope = ['turnos', 'grupos', 'incidencias'].includes(page);
+    const campaign = campaignScope ? pageCampaign || Views.helpers.activeCampaign() : null;
+    const campaignSubcategory = campaignScope ? TITLES[page] : page === 'campanas' ? { resumen: 'Resumen', tiendas: 'Tiendas participantes', listados: 'Tiendas participantes', equipo: 'Colaboradores y equipo', coordinacion: 'Coordinación', colaboradores: 'Colaboradores' }[b] || '' : '';
+    const catalogDetail = ['zona', 'localidad', 'cadena'].includes(page);
+    const parent = campaignScope ? 'campanas' : catalogDetail ? (allowed('catalogos') ? PARENT[page] : 'tiendas') : PARENT[page] && allowed(PARENT[page].split('/')[0]) ? PARENT[page] : page;
+    const crumbTitle = campaignScope ? 'Campañas' : catalogDetail && parent === 'tiendas' ? 'Tiendas' : TITLES[page];
+    const crumbLink = (label, target) => allowed(target.split('/')[0]) ? `<a href="#/${target}" data-act="go" data-to="${target}">${esc(label)}</a>` : `<span>${esc(label)}</span>`;
+    const crumbSeparator = icon('chev');
+    let crumb;
+    if (campaignScope && campaign) {
+      crumb = `${crumbLink('Campañas', 'campanas')}${crumbSeparator}${allowed('campanas') ? crumbLink(campaign.name, `campanas/${campaign.id}`) : `<span>${esc(campaign.name)}</span>`}${crumbSeparator}<b>${esc(campaignSubcategory)}</b>`;
+    } else if (page === 'campanas' && a === 'nueva') {
+      crumb = `${crumbLink('Campañas', 'campanas')}${crumbSeparator}<b>Nueva campaña</b>`;
+    } else if (page === 'campanas' && a) {
+      const campaignDetail = byId(DB.campaigns, a);
+      crumb = campaignDetail
+        ? `${crumbLink('Campañas', 'campanas')}${crumbSeparator}${campaignSubcategory ? crumbLink(campaignDetail.name, `campanas/${campaignDetail.id}`) + crumbSeparator + `<b>${esc(campaignSubcategory)}</b>` : `<b>${esc(campaignDetail.name)}</b>`}`
+        : crumbLink('Campañas', 'campanas');
+    } else if (page === 'catalogos') {
+      const catalogSections = { zonas: 'Zonas', localidades: 'Localidades', cadenas: 'Cadenas', tipos: 'Tipos de campaña', incidencias: 'Tipos de incidencia' };
+      crumb = a && catalogSections[a] ? `<span>Catálogo</span>${crumbSeparator}<b>${catalogSections[a]}</b>` : `<b>Catálogo</b>`;
+    } else if (['tiendas', 'colaboradores', 'voluntarios'].includes(page) && !sub) {
+      crumb = `<span>Catálogo</span>${crumbSeparator}<b>${esc(TITLES[page])}</b>`;
+    } else if (catalogDetail && parent !== 'tiendas') {
+      const catalogSection = { zona: 'zonas', localidad: 'localidades', cadena: 'cadenas' }[page];
+      const catalogSectionTitle = { zonas: 'Zonas', localidades: 'Localidades', cadenas: 'Cadenas' }[catalogSection];
+      crumb = `<span>Catálogo</span>${crumbSeparator}${crumbLink(catalogSectionTitle, `catalogos/${catalogSection}`)}${crumbSeparator}<b>${esc(sub || TITLES[page])}</b>`;
+    } else if (['tienda', 'colaboradores', 'voluntario'].includes(page) && sub) {
+      const catalogCategory = { tienda: ['Tiendas', 'tiendas'], colaboradores: ['Colaboradores', 'colaboradores'], voluntario: ['Voluntarios', 'voluntarios'] }[page];
+      crumb = `<span>Catálogo</span>${crumbSeparator}${crumbLink(catalogCategory[0], catalogCategory[1])}${crumbSeparator}<b>${esc(sub)}</b>`;
+    } else if (sub || campaignSubcategory) {
+      const currentLabel = campaignSubcategory || sub || crumbTitle;
+      const sameAsCurrent = parent === page && !a;
+      crumb = sameAsCurrent ? `<b>${esc(currentLabel)}</b>` : `${crumbLink(crumbTitle, parent)}${crumbSeparator}<b>${esc(currentLabel)}</b>`;
+    } else {
+      crumb = `<b>${esc(crumbTitle)}</b>`;
+    }
+    if ((page === 'usuarios' && a === 'roles') || page === 'roles') {
+      crumb = `<span>Administración</span>${crumbSeparator}<b>Roles</b>`;
+    } else if (['historico', 'solicitudes-cambio', 'usuarios', 'roles', 'usuario', 'configuracion'].includes(page) || (page === 'campanas' && (!a || a === 'nueva'))) {
+      crumb = `<span>Administración</span>${crumbSeparator}${crumb}`;
+    } else if (['flujos', 'tutoriales'].includes(page)) {
+      crumb = `<span>Ayuda</span>${crumbSeparator}${crumb}`;
+    }
     const focus = document.activeElement?.dataset?.filter, caret = document.activeElement?.selectionStart;
     app.innerHTML = `<div class="layout ${S.collapsed ? 'collapsed' : ''}">
       <aside class="sidebar" id="sidebar"><div class="brand"><span class="brand-mark">${icon('heart')}</span><span class="lbl">BANCOSOL</span><button class="btn ghost icon sm side-toggle" data-act="collapse" title="${S.collapsed ? 'Mostrar' : 'Ocultar'} barra lateral">${icon('sidebar')}</button></div>
-        ${groups.map(g => `${g === 'General' || g === 'Campaña actual' ? '' : `<div class="nav-label">${g}</div>`}${g === 'Campaña actual' ? `<div class="nav-campaign"><b>${esc(V.helpers.activeCampaign().name)}</b>${badge(V.helpers.activeCampaign().status)}</div>` : ''}${(items => g === 'Campaña actual' ? `<div class="nav-tree">${items}</div>` : items)(mine.filter(n => (n.group || 'General') === g).map(navItem).join(''))}`).join('')}
+        <div class="sidebar-nav-wrap"><div class="sidebar-nav-content">${groups.map(g => { const items = mine.filter(n => (n.group || 'General') === g).map(navItem).join(''), collapsed = Boolean(S.navCollapsed[g]); if (g === 'General') return items; if (g === 'Campaña actual') { const campaign = V.helpers.selectedCampaign(); return `<button class="nav-label ${collapsed ? 'collapsed' : ''}" data-act="toggle-nav-group" data-group="${esc(g)}" aria-expanded="${!collapsed}"><span>Campaña</span>${campaign ? badge(campaign.status) : ''}${icon('chev')}</button><div class="nav-campaign" ${collapsed ? 'hidden' : ''}><div class="nav-campaign-title-row"><b class="nav-campaign-title">${campaign ? esc(campaign.name) : 'Sin seleccionar'}</b><button class="nav-campaign-change" data-act="campaign-picker" aria-label="${campaign ? 'Cambiar campaña' : 'Seleccionar campaña'}" title="${campaign ? 'Cambiar campaña' : 'Seleccionar campaña'}">${icon('edit')}</button></div><div class="nav-tree">${items}</div></div>`; } return `<button class="nav-label ${collapsed ? 'collapsed' : ''}" data-act="toggle-nav-group" data-group="${esc(g)}" aria-expanded="${!collapsed}"><span>${esc(g)}</span>${icon('chev')}</button><div class="nav-group-items" ${collapsed ? 'hidden' : ''}>${items}</div>`; }).join('')}</div><div class="sidebar-scroll-track" aria-hidden="true"><div class="sidebar-scroll-thumb"></div></div></div>
         </aside>
       <div class="main"><header class="topbar">
           <button class="btn ghost icon menu-toggle" data-act="side">${icon('menu')}</button>
-          ${campaignBreadcrumb ? `<nav class="crumbs" aria-label="Ruta de navegación">${S.user.role === 'admin' ? `<a href="#/campanas" data-act="go" data-to="campanas">Campañas</a>${icon('chev')}<a href="#/campanas/${AC()}" data-act="go" data-to="campanas/${AC()}">${esc(V.helpers.activeCampaign().name)}</a>` : `<span>Campañas</span>${icon('chev')}<span>${esc(V.helpers.activeCampaign().name)}</span>`}${icon('chev')}<b aria-current="page">${page === 'grupos' && S.user.role === 'rtienda' ? 'Mis grupos' : TITLES[page]}</b></nav>` : `<div class="crumbs"><a href="#/${parent}" data-act="go" data-to="${parent}">${TITLES[page]}</a>${sub ? `${icon('chev')}<b>${esc(sub)}</b>` : ''}</div>`}
+          <div class="crumbs">${crumb}</div>
           <div class="search" data-act="palette">${icon('search')}Buscar…<kbd>Ctrl K</kbd></div>
           ${btn('', { kind: 'ghost', icon: 'help', act: 'tutorial', title: 'Tutorial de esta vista' })}
           ${Shifts.bell(S)}
@@ -462,9 +526,52 @@
             ${S.menu ? `<div class="menu"><div style="padding:8px 10px"><b>${esc(S.user.name)}</b><div class="small muted">${esc(S.user.email)}</div></div><hr>
               <button data-act="go" data-to="perfil">${icon('user')}Mi perfil</button><button data-act="go" data-to="flujos">${icon('route')}Flujos de trabajo</button>
               <button data-act="logout">${icon('users')}Cambiar de rol (demo)</button><hr><button data-act="logout" style="color:var(--danger)">${icon('logout')}Cerrar sesión</button></div>` : ''}</div>
-        </header><main class="content fade-in">${isAdminCat(page) ? V.helpers.catalogTabs(here) : ''}${views[page]()}</main></div></div>`;
+        </header><main class="content fade-in">${campaignReadOnly ? '<div class="card card-pad campaign-readonly-notice">Campaña finalizada · modo de solo lectura. Puedes consultar los datos, pero no modificarlos.</div>' : ''}${views[page]()}</main></div></div>`;
+    if (campaignReadOnly) disableCampaignMutations(app.querySelector('.content'));
+    bindSidebarScrollbar();
     if (focus) { const el = app.querySelector(`[data-filter="${focus}"]`); el?.focus(); if (el?.setSelectionRange && caret != null) el.setSelectionRange(caret, caret); }
     if (S.f.focus) app.querySelector('.shift.focus')?.scrollIntoView?.({ block: 'center' });
+  }
+
+  function bindSidebarScrollbar() {
+    const scrollArea = app.querySelector('.sidebar-nav-content');
+    const track = app.querySelector('.sidebar-scroll-track');
+    const thumb = app.querySelector('.sidebar-scroll-thumb');
+    if (!scrollArea || !track || !thumb) return;
+    const updateThumb = () => {
+      const maxScroll = scrollArea.scrollHeight - scrollArea.clientHeight;
+      const trackHeight = track.clientHeight;
+      const thumbHeight = maxScroll > 0 ? Math.max(18, trackHeight * scrollArea.clientHeight / scrollArea.scrollHeight) : trackHeight;
+      const thumbOffset = maxScroll > 0 ? (trackHeight - thumbHeight) * scrollArea.scrollTop / maxScroll : 0;
+      thumb.style.height = `${thumbHeight}px`;
+      thumb.style.transform = `translateY(${thumbOffset}px)`;
+      track.classList.toggle('is-scrollable', maxScroll > 0);
+    };
+    const scrollToPointer = event => {
+      const bounds = track.getBoundingClientRect();
+      const thumbHeight = thumb.offsetHeight;
+      const maxOffset = bounds.height - thumbHeight;
+      if (maxOffset <= 0) return;
+      const offset = Math.max(0, Math.min(maxOffset, event.clientY - bounds.top - thumbHeight / 2));
+      const maxScroll = scrollArea.scrollHeight - scrollArea.clientHeight;
+      scrollArea.scrollTop = offset / maxOffset * maxScroll;
+    };
+    scrollArea.addEventListener('scroll', updateThumb, { passive: true });
+    track.addEventListener('pointerdown', event => {
+      event.preventDefault();
+      track.setPointerCapture(event.pointerId);
+      scrollToPointer(event);
+    });
+    track.addEventListener('pointermove', event => {
+      if (track.hasPointerCapture(event.pointerId)) scrollToPointer(event);
+    });
+    track.addEventListener('pointerup', event => {
+      if (track.hasPointerCapture(event.pointerId)) track.releasePointerCapture(event.pointerId);
+    });
+    if (S.sidebarResize) window.removeEventListener('resize', S.sidebarResize);
+    S.sidebarResize = updateThumb;
+    window.addEventListener('resize', S.sidebarResize);
+    updateThumb();
   }
 
   function tutorialGuide() {
@@ -589,6 +696,9 @@
     login: d => { if (byId(DB.users, d.id).status === 'Inactivo') return toast('Esta cuenta está desactivada'); S.user = byId(DB.users, d.id); S.f = {}; Import.reset(); saveSession(S.user.id); location.hash = '#/inicio'; render(); toast(`Sesión iniciada como <b>${esc(S.user.name)}</b>`); },
     logout: () => { S.user = null; S.menu = false; saveSession(null); location.hash = ''; render(); },
     menu: () => { S.menu = !S.menu; render(); },
+    'campaign-picker': () => { const { page, a, b } = route(); if (page !== 'seleccionar-campana') S.campaignReturnTo = [page, a, b].filter(Boolean).join('/') || 'inicio'; if (!S.campaignSelectionRequired) { S.campaign = null; S.f.campaign = null; S.campaignSelectionRequired = true; } go('seleccionar-campana'); },
+    'toggle-nav-group': d => { S.navCollapsed[d.group] = !S.navCollapsed[d.group]; try { localStorage.setItem('bs-nav-groups', JSON.stringify(S.navCollapsed)); } catch {} render(); },
+    'select-campaign': d => { const campaign = byId(DB.campaigns, Number(d.id)); if (!campaign) return; S.campaign = campaign.id; S.f.campaign = campaign.id; S.campaignSelectionRequired = false; const target = S.campaignReturnTo || 'inicio'; S.campaignReturnTo = null; go(target.replace(/^campanas\/[^/]+/, `campanas/${campaign.id}`)); toast(`Campaña <b>${esc(campaign.name)}</b> seleccionada`); },
     theme: () => { S.theme = S.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = S.theme; try { localStorage.setItem('bs-theme', S.theme); } catch {} render(); },
     collapse: () => { S.collapsed = !S.collapsed; try { localStorage.setItem('bs-side', S.collapsed ? '1' : ''); } catch {} render(); },
     side: () => document.getElementById('sidebar').classList.toggle('open'),
@@ -691,6 +801,7 @@
       if (!Object.keys(changes).length) return toast('No has cambiado ningún dato');
       DB.collabRequests.push({ id: nextId(DB.collabRequests), collab: c.id, by: S.user.id, date: '2026-11-12', changes, note: fd.get('note').trim(), status: 'Pendiente' }); close(); render(); toast('Solicitud enviada a Administración'); },
     'review-collab-request': d => { const r = byId(DB.collabRequests, d.id); r.status = d.ok ? 'Aceptada' : 'Rechazada'; audit('collabs', r.collab, `Solicitud ${d.ok ? 'aceptada' : 'rechazada'}: ${Object.keys(r.changes).join(', ')}`); if (d.ok) Object.assign(byId(DB.collabs, r.collab), r.changes); render(); toast(d.ok ? 'Cambios aplicados' : 'Solicitud rechazada'); },
+    'review-chain-request': d => { const r = byId(DB.chainRequests, d.id); r.status = d.ok ? 'Aceptada' : 'Rechazada'; audit('chains', r.chain, `Solicitud ${d.ok ? 'aceptada' : 'rechazada'}: ${Object.keys(r.changes).join(', ')}`); if (d.ok) Object.assign(byId(DB.chains, r.chain), r.changes); render(); toast(d.ok ? 'Cambios aplicados a la cadena' : 'Solicitud rechazada'); },
     'group-review': d => { const g = byId(DB.groups, d.id); g.reviewedFor = Views.helpers.activeCampaign().id; render(); toast(`Miembros de <b>${esc(g.code)}</b> confirmados para ${esc(Views.helpers.activeCampaign().code)}`); },
     'vol-block': d => { const v = byId(DB.volunteers, d.id), id = Views.helpers.globalId(v); if (v.blocked) { v.blocked = false; render(); return toast(`${id} desbloqueado`); }
       confirm('Bloquear voluntario', `¿Bloquear a <b>${id}</b>? No se podrá asignar a turnos. Su responsable verá el bloqueo.`, () => { v.blocked = true; close(); render(); toast(`${id} bloqueado`); }, 'Bloquear'); },
@@ -721,8 +832,8 @@
       if (window.XLSX) { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Datos'); XLSX.writeFile(wb, `${name}.xlsx`); }
       else { const keys = Object.keys(rows[0] || {}), csv = [keys, ...rows.map(r => keys.map(k => r[k]))].map(r => r.map(x => `"${String(x ?? '').replace(/"/g, '""')}"`).join(';')).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })); a.download = `${name}.csv`; a.click(); }
       toast(`${rows.length} filas exportadas`); },
-    'toggle-archived': () => { S.f.archived = S.f.archived === '1' ? '' : '1'; render(); },
     'store-pick': d => { const id = Number(d.id); S.picked = (S.picked || []).includes(id) ? S.picked.filter(x => x !== id) : [...(S.picked || []), id]; render(); },
+    'clear-picked': () => { S.picked = []; render(); },
     'bulk-zone': () => { if (!S.picked?.length) return toast('Selecciona tiendas en la tabla'); const v = document.getElementById('bulk-zone').value; S.picked.forEach(id => { byId(DB.stores, id).zone = v ? Number(v) : null; }); toast(`${S.picked.length} tiendas → ${v ? esc(byId(DB.zones, v).name) : 'sin zona'}`); S.picked = []; render(); },
     'zone-by-locality': () => { const list = DB.stores.filter(s => !s.zone && byId(DB.localities, s.locality)?.zone); list.forEach(s => { s.zone = byId(DB.localities, s.locality).zone; }); render(); toast(list.length ? `${list.length} tiendas sin zona reciben la zona de su localidad` : 'No hay tiendas sin zona con localidad asignada a una zona'); },
     'archive-store': d => { const s = byId(DB.stores, d.id); if (s.archived) { s.archived = false; render(); return toast('Tienda restaurada'); }
@@ -812,6 +923,7 @@
       c.status = 'Finalizada'; DB.groups.filter(g => byId(DB.collabs, g.collab)?.oneCampaign).forEach(g => { g.archived = true; }); close(); render(); toast(`Campaña finalizada · ${ids.size} voluntarios con asistencia registrada`); },
     resolve: d => modal('Resolver incidencia', `<div class="field"><label>Solución</label><textarea class="input" id="sol" placeholder="Qué se hizo (sustituto, material entregado…)"></textarea></div>`, btn('Cancelar', { act: 'close' }) + btn('Marcar resuelta', { kind: 'primary', icon: 'check', act: 'do-resolve', data: `data-id="${d.id}"` }), 'sm'),
     'do-resolve': d => { Object.assign(byId(DB.reports, d.id), { solution: document.getElementById('sol').value || 'Resuelta', solved_by: S.user.id, resolution_date: '2026-11-12' }); close(); render(); toast('Incidencia resuelta'); },
+    'vol-warnings': () => modal('Avisos de voluntariado', `<div class="stack">${(S.volWarnings || []).map(warning => `<div class="card card-pad"><div class="row" style="align-items:flex-start"><span style="color:var(--warn)">${icon('alert')}</span><div style="flex:1"><b>${esc(warning.title)}</b><div class="small muted" style="margin-top:4px">${esc(warning.text)}</div>${warning.action ? `<div style="margin-top:12px">${btn('Revisar propuesta', { kind: 'primary', size: 'sm', act: 'purge' })}</div>` : ''}</div></div></div>`).join('')}</div>`, btn('Cerrar', { act: 'close' })),
     purge: purgeModal,
     'do-purge': () => { const ids = [...document.querySelectorAll('.purge-chk:checked')].map(x => Number(x.value)); const removed = DB.volunteers.filter(v => ids.includes(v.id)); removed.forEach(v => DB.volunteers.splice(DB.volunteers.indexOf(v), 1)); close(); render(); toast(`${removed.length} voluntarios dados de baja`, () => { DB.volunteers.push(...removed); render(); }); },
     'new-campaign': () => { CampaignWizard.reset(); go('campanas/nueva'); },
@@ -845,7 +957,7 @@
     kilos: (d, v) => { const c = byId(DB.campaigns, Number(d.c)); c.kilos ||= {}; c.kilos[d.id] = Math.max(0, Number(v) || 0); },
     'collab-camp-status': (d, v) => { const c = byId(DB.collabs, d.id), p = Views.helpers.collabPart(c); if (!v) { if (p) DB.collabParticipation.splice(DB.collabParticipation.indexOf(p), 1); return; } if (p) p.status = v; else { c.stores = []; Views.helpers.collabPart(c).status = v; } toast(`${esc(c.name)}: ${v}`); },
     'part-status': (d, v) => { byId(DB.collabParticipation, d.id).status = v; },
-    'pick-campaign': (d, v) => { S.campaign = Number(v); S.f.campaign = Number(v); },
+    'pick-campaign': (d, v) => { S.campaign = Number(v); S.f.campaign = Number(v); S.campaignPicker = false; S.campaignSelectionRequired = false; },
     'store-zone': (d, v) => { const s = byId(DB.stores, d.id); s.zone = v ? Number(v) : null; toast(`${esc(s.name)} → ${v ? esc(byId(DB.zones, v).name) : 'sin zona'}`); },
     'assign-zone': (d, v) => { const campaign = byId(DB.campaigns, d.c), zone = byId(DB.zones, d.z), coordinator = byId(DB.users, v); if (S.user.role !== 'admin' || !campaign || campaign.status === 'Finalizada' || !zone || !coordinator || coordinator.role !== 'coord' || coordinator.status === 'Inactivo') return; if (DB.zoneAssignments.some(assignment => assignment.campaign === campaign.id && assignment.zone === zone.id && assignment.user === coordinator.id)) return toast('Esta persona ya coordina esa zona'); DB.zoneAssignments.push({ campaign: campaign.id, zone: zone.id, user: coordinator.id }); toast(`${esc(coordinator.name)} coordina ${esc(zone.name)}`); },
     'add-collab-part': (d, v) => { if (!v) return; DB.collabParticipation.push({ id: nextId(DB.collabParticipation), collab: Number(v), campaign: Number(d.c) }); toast(`${esc(byId(DB.collabs, v).name)} participa en la campaña`); },

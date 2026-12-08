@@ -1,0 +1,42 @@
+import {
+  AlertTriangle,
+  Building2,
+  Calendar,
+  Clock,
+  FileText,
+  Flag,
+  Home,
+  Map,
+  MapPin,
+  Route,
+  Settings,
+  Shield,
+  Store,
+  Users,
+} from "lucide-react";
+import { CAMPAIGN_NAV_GROUP, GENERAL_NAV_GROUP, type NavItem } from "../shared/components/Sidebar";
+
+export const NAV_ITEMS: NavItem[] = [
+  { label: "Inicio", icon: Home, group: GENERAL_NAV_GROUP, to: "/" },
+  { label: "Resumen", icon: Flag, group: CAMPAIGN_NAV_GROUP },
+  { label: "Tiendas participantes", icon: Store, group: CAMPAIGN_NAV_GROUP },
+  { label: "Grupos", icon: Users, group: CAMPAIGN_NAV_GROUP },
+  { label: "Turnos", icon: Clock, group: CAMPAIGN_NAV_GROUP },
+  { label: "Incidencias", icon: AlertTriangle, group: CAMPAIGN_NAV_GROUP },
+  { label: "Tiendas", icon: Store, group: "Catálogo" },
+  { label: "Colaboradores", icon: Building2, group: "Catálogo" },
+  { label: "Zonas", icon: Map, group: "Catálogo" },
+  { label: "Localidades", icon: MapPin, group: "Catálogo" },
+  { label: "Campañas", icon: Calendar, group: "Administración" },
+  { label: "Solicitudes", icon: FileText, group: "Administración" },
+  { label: "Usuarios", icon: Users, group: "Administración" },
+  { label: "Roles", icon: Shield, group: "Administración" },
+  { label: "Configuración", icon: Settings, group: "Administración" },
+  { label: "Flujos de trabajo", icon: Route, group: "Ayuda" },
+];
+
+export function crumbsFor(pathname: string) {
+  const item = NAV_ITEMS.find((navItem) => navItem.to === pathname);
+  if (!item) return ["Inicio"];
+  return item.group === GENERAL_NAV_GROUP ? [item.label] : [item.group, item.label];
+}
