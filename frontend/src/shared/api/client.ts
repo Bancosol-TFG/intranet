@@ -87,6 +87,9 @@ function errorMessage(response: Response): string {
   if (response.status === 401) {
     return "El correo o la contraseña no son correctos.";
   }
+  if (response.status === 403) {
+    return "No tienes permisos para realizar esta acción.";
+  }
   if (response.status === 409) {
     return "La operación entra en conflicto con los datos existentes.";
   }
