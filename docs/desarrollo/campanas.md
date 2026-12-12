@@ -30,7 +30,7 @@ El borrado es lógico: conserva la fila y registra `deleted_at`. Los tipos borra
 - 404: tipo inexistente o borrado en detalle, edición o borrado.
 - 409: nombre ya utilizado por otro tipo no borrado en alta o edición, o tipo asociado a alguna campaña no borrada al borrar.
 
-Los errores usan el manejo por defecto de Spring. Los endpoints exigen una sesión autenticada y, si corresponde, el cambio de contraseña inicial (ver [autenticación](autenticacion.md)). La autorización detallada por rol y permiso está pendiente de integración.
+Los errores usan el manejo por defecto de Spring. Los endpoints exigen una sesión autenticada, el cambio de contraseña inicial si corresponde (ver [autenticación](autenticacion.md)) y el permiso concreto de cada operación (`CAMPAIGN_TYPE_LIST`, `CAMPAIGN_TYPE_READ`, `CAMPAIGN_TYPE_CREATE`, `CAMPAIGN_TYPE_UPDATE`, `CAMPAIGN_TYPE_DELETE`).
 
 ## Campañas
 
@@ -62,4 +62,12 @@ La creación o edición de una campaña y la baja de su tipo bloquean el tipo du
 
 ## Interfaz
 
-La ruta `/campaign-types` permite crear, consultar, editar y eliminar tipos de campaña; `/campaigns` permite gestionar campañas. Los listados permiten buscar por nombre y muestran diez registros por página. El frontend usa `VITE_BACKEND_URL` como URL base obligatoria de sus peticiones; no tiene valor por defecto y la aplicación se detiene si falta. Las operaciones de campañas y tipos de campaña están en `frontend/src/features/campaigns/` y usan el cliente común de `frontend/src/shared/api/client.ts`.
+La ruta `/campaign-types` (accesible desde **Catálogo → Tipos de campaña** en la barra lateral y desde la paleta de comandos) permite listar, buscar por nombre, paginar (10 registros por página, ordenados alfabéticamente), crear, editar y eliminar tipos de campaña mediante un panel lateral (`Drawer`) y confirmación de borrado.
+
+La interfaz adapta las acciones visibles a los permisos del usuario autenticado (`CAMPAIGN_TYPE_LIST`, `CAMPAIGN_TYPE_CREATE`, `CAMPAIGN_TYPE_UPDATE`, `CAMPAIGN_TYPE_DELETE`):
+
+- Sin `CAMPAIGN_TYPE_LIST`, se muestra un aviso de falta de permisos sin lanzar peticiones.
+- Solo con `CAMPAIGN_TYPE_LIST` (por ejemplo, Coordinación), el listado se muestra en modo solo lectura sin botones de alta, edición ni borrado.
+- Los conflictos `409` se muestran con mensajes específicos en español (nombre duplicado en alta/edición y tipo asociado a campañas existentes al eliminar).
+
+Las operaciones de tipos de campaña viven en `frontend/src/features/campaigns/` (`campaignTypesApi.ts`, `useCampaignTypes.ts`, `CampaignTypesPage.tsx`) y usan el cliente común de `frontend/src/shared/api/client.ts` con `VITE_BACKEND_URL` como URL base obligatoria. La vista `/campaigns` está pendiente de implementar.
