@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { Plus } from "lucide-react";
 import { ApiError } from "../../shared/api/client";
 import { Button } from "../../shared/components/Button";
 import { Card } from "../../shared/components/Card";
@@ -6,12 +7,16 @@ import { EmptyState } from "../../shared/components/EmptyState";
 import { PageHeader } from "../../shared/components/PageHeader";
 import { useSessionUser } from "../auth/useAuth";
 import { PermissionMatrix } from "./PermissionMatrix";
+import { RoleCreationDrawer } from "./RoleCreationDrawer";
 import { RoleSummaryCards } from "./RoleSummaryCards";
 import { usePermissionCatalog, useRoles } from "./useRoles";
 
 const ROLE_LIST_PERMISSION = "ROLE_LIST";
+const ROLE_CREATE_PERMISSION = "ROLE_CREATE";
 const PERMISSION_LIST_PERMISSION = "PERMISSION_LIST";
 const ROLE_PERMISSION_LIST_PERMISSION = "ROLE_PERMISSION_LIST";
+const ROLE_PERMISSION_ASSIGN_PERMISSION = "ROLE_PERMISSION_ASSIGN";
+const ROLE_PERMISSION_REVOKE_PERMISSION = "ROLE_PERMISSION_REVOKE";
 
 function ErrorState({
   error,
@@ -59,8 +64,10 @@ function MatrixUnavailable({ permission }: { permission: string }) {
 
 export function RolesPage() {
   const user = useSessionUser();
+  const [isRoleCreationOpen, setRoleCreationOpen] = useState(false);
   const permissions = useMemo(() => new Set(user?.permissions ?? []), [user?.permissions]);
   const canListRoles = permissions.has(ROLE_LIST_PERMISSION);
+  const canCreateRole = permissions.has(ROLE_CREATE_PERMISSION);
   const rolesQuery = useRoles(canListRoles);
   const roles = rolesQuery.data ?? [];
   const hasRoles = rolesQuery.data !== undefined && roles.length > 0;
@@ -87,7 +94,17 @@ export function RolesPage() {
   if (rolesQuery.isPending) {
     return (
       <>
-        <PageHeader title="Roles y permisos" />
+        <PageHeader
+          title="Roles y permisos"
+          actions={
+            canCreateRole && (
+              <Button variant="primary" icon={Plus} onClick={() => setRoleCreationOpen(true)}>
+                Crear rol
+              </Button>
+            )
+          }
+        />
+        <RoleCreationDrawer open={isRoleCreationOpen} onClose={() => setRoleCreationOpen(false)} />
         <Card>
           <div role="status" className="px-5 py-12 text-center text-sm text-fg-2">
             Cargando roles…
@@ -100,7 +117,17 @@ export function RolesPage() {
   if (rolesQuery.isError) {
     return (
       <>
-        <PageHeader title="Roles y permisos" />
+        <PageHeader
+          title="Roles y permisos"
+          actions={
+            canCreateRole && (
+              <Button variant="primary" icon={Plus} onClick={() => setRoleCreationOpen(true)}>
+                Crear rol
+              </Button>
+            )
+          }
+        />
+        <RoleCreationDrawer open={isRoleCreationOpen} onClose={() => setRoleCreationOpen(false)} />
         <ErrorState
           error={rolesQuery.error}
           onRetry={() => void rolesQuery.refetch()}
@@ -113,7 +140,18 @@ export function RolesPage() {
   if (roles.length === 0) {
     return (
       <>
-        <PageHeader title="Roles y permisos" count={0} />
+        <PageHeader
+          title="Roles y permisos"
+          count={0}
+          actions={
+            canCreateRole && (
+              <Button variant="primary" icon={Plus} onClick={() => setRoleCreationOpen(true)}>
+                Crear rol
+              </Button>
+            )
+          }
+        />
+        <RoleCreationDrawer open={isRoleCreationOpen} onClose={() => setRoleCreationOpen(false)} />
         <Card>
           <EmptyState title="No hay roles" text="Todavía no hay roles registrados." />
         </Card>
@@ -123,7 +161,18 @@ export function RolesPage() {
 
   return (
     <>
-      <PageHeader title="Roles y permisos" count={roles.length} />
+      <PageHeader
+        title="Roles y permisos"
+        count={roles.length}
+        actions={
+          canCreateRole && (
+            <Button variant="primary" icon={Plus} onClick={() => setRoleCreationOpen(true)}>
+              Crear rol
+            </Button>
+          )
+        }
+      />
+      <RoleCreationDrawer open={isRoleCreationOpen} onClose={() => setRoleCreationOpen(false)} />
       <RoleSummaryCards roles={roles} />
 
       {!canListPermissionCatalog ? (
@@ -143,7 +192,12 @@ export function RolesPage() {
           subject="el catálogo de permisos"
         />
       ) : (
-        <PermissionMatrix roles={roles} permissions={permissionCatalogQuery.data} />
+        <PermissionMatrix
+          roles={roles}
+          permissions={permissionCatalogQuery.data}
+          canAssign={permissions.has(ROLE_PERMISSION_ASSIGN_PERMISSION)}
+          canRevoke={permissions.has(ROLE_PERMISSION_REVOKE_PERMISSION)}
+        />
       )}
     </>
   );
