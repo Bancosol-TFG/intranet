@@ -2,6 +2,29 @@
 
 Esta guía explica cómo mantener el catálogo YAML y cómo elegir el modo de sincronización al arrancar la API. La autenticación y la creación de la cuenta del primer administrador se describen en [Autenticación](autenticacion.md).
 
+## Gestión desde la aplicación
+
+La pantalla **Roles y permisos** está disponible en `/roles`. Muestra tarjetas con los roles y una matriz para consultar y gestionar las asignaciones. La aplicación solicita las páginas de 100 roles hasta completar el listado y los ordena por nombre.
+
+Cada operación requiere su propio permiso:
+
+| Operación | Permiso | Endpoint |
+| --- | --- | --- |
+| Abrir la pantalla y listar roles | `ROLE_LIST` | `GET /roles` |
+| Crear un rol | `ROLE_CREATE` | `POST /roles` |
+| Consultar el catálogo de permisos | `PERMISSION_LIST` | `GET /permissions` |
+| Consultar las asignaciones de cada rol | `ROLE_PERMISSION_LIST` | `GET /roles/{roleId}/permissions` |
+| Asignar un permiso | `ROLE_PERMISSION_ASSIGN` | `PUT /roles/{roleId}/permissions/{permissionId}` |
+| Retirar un permiso | `ROLE_PERMISSION_REVOKE` | `DELETE /roles/{roleId}/permissions/{permissionId}` |
+
+Sin `ROLE_LIST`, la navegación no muestra el acceso a la pantalla y la ruta directa presenta un mensaje de acceso denegado; la API también rechaza la consulta sin ese permiso. Si falta `PERMISSION_LIST` o `ROLE_PERMISSION_LIST`, se pueden ver las tarjetas, pero la matriz indica cuál permiso de consulta falta. En la matriz, las casillas solo permiten asignar o retirar en la dirección autorizada por los permisos correspondientes. El rol `ADMIN` no se puede editar desde esta pantalla.
+
+El alta envía `POST /roles`. El formulario requiere reconocimiento explícito («Entiendo el impacto y sé lo que estoy haciendo») antes de habilitar la creación. El rol se crea sin permisos: después solo se le pueden asignar permisos que ya existan en el catálogo, no permisos nuevos escritos desde el formulario.
+
+La edición tiene dos confirmaciones. Al iniciar la edición de un rol, confirma que entiendes que el cambio puede afectar a todas las personas que lo tienen y reconoce su impacto para habilitar la matriz. Después de seleccionar los cambios, la confirmación final muestra las asignaciones y revocaciones que se van a solicitar. La API guarda cada asignación y cada revocación por separado; si una solicitud falla, los cambios anteriores pueden haberse aplicado parcialmente. En ese caso, la pantalla vuelve a consultar el estado del servidor y avisa de que algunos cambios podrían haberse guardado.
+
+La respuesta paginada de roles incluye `id`, `name`, `description` y `userCount`. `description` puede ser `null`; en ese caso, la tarjeta muestra «Sin descripción disponible.». `userCount` cuenta los usuarios distintos con una asignación activa a ese rol y cuya cuenta no está eliminada lógicamente.
+
 ## Archivos YAML
 
 El catálogo está en `api/src/main/resources/security/` y se carga de forma global desde todos los archivos `.yaml` de sus dos carpetas:
@@ -66,7 +89,7 @@ Configura `ROLES_AND_PERMISSION_SYNC` con uno de estos valores exactos:
 | `CHECK` | Lee YAML, no escribe en PostgreSQL y exige igualdad exacta de permisos (incluidas descripciones), roles y asignaciones activas. | Despliegues que requieren paridad estricta y no admiten divergencias de roles en tiempo de ejecución. |
 | `OFF` | No carga ni valida YAML ni compara globalmente `PermissionCode` con YAML o PostgreSQL. Sí comprueba que cada permiso requerido por un endpoint exista activo en PostgreSQL. La autorización de cada solicitud sigue aplicándose. | Cuando se gestionan roles en tiempo de ejecución y se decide omitir la comparación global del catálogo. |
 
-`IF_EMPTY` usa el marcador persistente, no una tabla vacía ni la existencia de un rol `ADMIN`, para decidir si debe hacer la carga inicial. La carga y el cambio del marcador a `TRUE` son atómicos. Una vez inicializado, este modo conserva los cambios runtime de roles y asignaciones, pero no las diferencias de permisos.
+`IF_EMPTY` usa el marcador persistente, no una tabla vacía ni la existencia de un rol `ADMIN`, para decidir si debe hacer la carga inicial. La carga y el cambio del marcador a `TRUE` son atómicos. Una vez inicializado, tolera diferencias de roles y asignaciones realizadas mediante la API, pero sigue exigiendo paridad de permisos entre `PermissionCode`, YAML y PostgreSQL. No implica que cualquier cambio runtime se conserve: `CHECK` exige igualdad también para roles y asignaciones, mientras que `FORCE` reconcilia esos datos con YAML. `OFF` omite la comparación global del catálogo, pero mantiene las comprobaciones de permisos requeridos por endpoints y la autorización de cada solicitud. Consulta [ADR-0022](../adr/0022-gestion-de-roles-con-catalogo-versionado.md) para la decisión completa.
 
 ## Configuración por perfil
 
@@ -77,7 +100,7 @@ La propiedad `roles-and-permission-sync` recibe el valor de la variable de entor
 | `dev` | No tiene valor predeterminado; la variable es obligatoria. | Define `ROLES_AND_PERMISSION_SYNC` en el entorno de desarrollo. La plantilla `.env.example` propone `IF_EMPTY`; si ya tienes un `.env`, añade la variable manualmente. |
 | `prod` | `IF_EMPTY`. | Puedes sobrescribir el valor desde el entorno de despliegue, por ejemplo con `CHECK` si necesitas paridad estricta. |
 
-Los únicos valores admitidos son `IF_EMPTY`, `FORCE`, `CHECK` y `OFF`. Usa `IF_EMPTY` u `OFF` si necesitas conservar cambios de roles hechos mediante API; `CHECK` fallará ante diferencias y `FORCE` las revertirá según YAML.
+Los únicos valores admitidos son `IF_EMPTY`, `FORCE`, `CHECK` y `OFF`. Elige el modo según qué divergencias runtime quieras permitir: después de inicializarse, `IF_EMPTY` tolera cambios de roles y asignaciones, pero no diferencias de permisos; `OFF` omite la comparación global; `CHECK` falla ante diferencias de roles o asignaciones; y `FORCE` vuelve a imponer YAML. Ningún modo garantiza conservar todos los cambios runtime.
 
 ## Sincronización del catálogo y cuenta `ADMIN`
 
