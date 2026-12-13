@@ -122,6 +122,8 @@ describe("RolesPage", () => {
     const matrix = await screen.findByRole("table", { name: "Matriz de permisos por rol" });
     expect(within(matrix).getByText("Consultar roles")).toBeInTheDocument();
     expect(within(matrix).getByText("Crear usuarios")).toBeInTheDocument();
+    expect(within(matrix).queryByText("ROLE_LIST")).not.toBeInTheDocument();
+    expect(within(matrix).queryByText("USER_CREATE")).not.toBeInTheDocument();
     expect(within(matrix).getByRole("columnheader", { name: "ADMIN" })).toBeInTheDocument();
     expect(within(matrix).getByRole("columnheader", { name: "VOLUNTEER" })).toBeInTheDocument();
 
