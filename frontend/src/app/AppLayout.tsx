@@ -6,7 +6,7 @@ import type { PaletteEntry } from "../shared/components/CommandPalette";
 import type { Notice } from "../shared/components/NotificationBell";
 import { Sidebar } from "../shared/components/Sidebar";
 import { Topbar } from "../shared/components/Topbar";
-import { crumbsFor, NAV_ITEMS } from "./navigation";
+import { crumbsFor, navigationForPermissions } from "./navigation";
 import { useTheme } from "./useTheme";
 
 const GUEST_NAME = "Invitado";
@@ -16,13 +16,6 @@ const LOGIN_ROUTE = "/login";
 const CHANGE_PASSWORD_ROUTE = "/change-password";
 const HOME_ROUTE = "/";
 const AUTH_ROUTES = new Set([LOGIN_ROUTE, CHANGE_PASSWORD_ROUTE]);
-
-const PALETTE_ENTRIES: PaletteEntry[] = NAV_ITEMS.filter((item) => item.to).map((item) => ({
-  id: String(item.to),
-  label: item.label,
-  group: PALETTE_GROUP,
-  icon: item.icon,
-}));
 
 function redirectTargetFor(pathname: string, hasUser: boolean, mustChangePassword: boolean) {
   if (!hasUser) {
@@ -66,6 +59,15 @@ export function AppLayout() {
 
   const userName = user ? [user.firstName, user.surname].filter(Boolean).join(" ") : GUEST_NAME;
   const roleName = user?.roles[0] ?? GUEST_ROLE;
+  const navItems = navigationForPermissions(user?.permissions ?? []);
+  const paletteEntries: PaletteEntry[] = navItems
+    .filter((item) => item.to)
+    .map((item) => ({
+      id: String(item.to),
+      label: item.label,
+      group: PALETTE_GROUP,
+      icon: item.icon,
+    }));
   const handleLogout = async () => {
     await submitLogout();
     await navigate({ to: LOGIN_ROUTE, replace: true });
@@ -73,7 +75,7 @@ export function AppLayout() {
 
   return (
     <AppShell
-      sidebar={<Sidebar items={NAV_ITEMS} />}
+      sidebar={<Sidebar items={navItems} />}
       topbar={
         <Topbar
           crumbs={crumbsFor(pathname)}
@@ -81,7 +83,7 @@ export function AppLayout() {
           roleName={roleName}
           dark={dark}
           onToggleTheme={toggleTheme}
-          paletteEntries={PALETTE_ENTRIES}
+          paletteEntries={paletteEntries}
           onPaletteSelect={(entry) => void navigate({ to: entry.id })}
           notices={notices}
           onNoticeOpen={(notice) =>
