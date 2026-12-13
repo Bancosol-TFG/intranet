@@ -1,13 +1,15 @@
 package es.bancosol.api.roles.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import java.nio.charset.StandardCharsets;
-import es.bancosol.api.roles.dto.RolePermissionCatalog;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import es.bancosol.api.roles.dto.RolePermissionCatalog;
 
 class RolePermissionCatalogLoaderTests {
     private final RolePermissionCatalogLoader loader = new RolePermissionCatalogLoader();
@@ -18,7 +20,7 @@ class RolePermissionCatalogLoaderTests {
 
         assertThat(catalog.permissions()).hasSize(56);
         assertThat(catalog.roles()).extracting("name")
-                .containsExactly("ADMIN", "COLLABORATOR-MANAGER", "COORDINATOR", "STORE-MANAGER", "VOLUNTEER");
+                .containsExactly("ADMIN", "COLLABORATOR-MANAGER", "COORDINATOR", "GROUP-LEADER", "VOLUNTEER");
         assertThat(catalog.permissions()).extracting("name").contains("USER_CREATE", "ROLE_PERMISSION_ASSIGN");
     }
 
@@ -29,14 +31,14 @@ class RolePermissionCatalogLoaderTests {
                 "permissions/roles.yaml", "permissions:\n  - name: ROLE_PERMISSION_ASSIGN\n    description: Asignar permiso\n"
                         + "  - name: USER_CREATE\n    description: Crear usuario\n");
         Resource[] roles = resources(
-                "roles/store-manager.yaml", "name: STORE-MANAGER\npermissions: []\n",
+                "roles/group-leader.yaml", "name: GROUP-LEADER\npermissions: []\n",
                 "roles/admin.yaml", "name: ADMIN\npermissions:\n  - ROLE_PERMISSION_ASSIGN\n  - USER_CREATE\n");
 
         RolePermissionCatalog catalog = loader.load(permissions, roles);
 
         assertThat(catalog.permissions()).extracting("name")
                 .containsExactly("ROLE_PERMISSION_ASSIGN", "USER_CREATE", "ZONE_READ");
-        assertThat(catalog.roles()).extracting("name").containsExactly("ADMIN", "STORE-MANAGER");
+        assertThat(catalog.roles()).extracting("name").containsExactly("ADMIN", "GROUP-LEADER");
         assertThat(catalog.roles().get(1).permissions()).isEmpty();
         assertThat(catalog.roles().get(0).permissions().getFirst().source().describe())
                 .contains("roles/admin.yaml:3 [permissions[0]]");

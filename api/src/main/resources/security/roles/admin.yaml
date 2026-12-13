@@ -1,4 +1,5 @@
 name: ADMIN
+description: "Máximo responsable, responsable de campaña y administrador del sistema. Ve y modifica todo."
 permissions:
   - ZONE_LIST
   - ZONE_READ

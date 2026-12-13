@@ -28,6 +28,9 @@ public class Role {
     @Column(nullable = false)
     private String name;
 
+    @Setter
+    private String description;
+
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
@@ -41,5 +44,10 @@ public class Role {
 
     public Role(String name) {
         this.name = name;
+    }
+
+    public Role(String name, String description) {
+        this.name = name;
+        this.description = description;
     }
 }

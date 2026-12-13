@@ -62,15 +62,33 @@ public class RolePermissionCatalogDatabaseChecker {
         Set<String> missingRolesFromDatabase = difference(catalogRoleNames, databaseRoleNames);
         Set<String> extraRolesInDatabase = difference(databaseRoleNames, catalogRoleNames);
         Set<String> missingAssignmentsFromDatabase = difference(catalogAssignments, databaseAssignments);
+        Map<String, String> catalogDescriptions = new TreeMap<>();
+        catalog.roles().stream()
+                .filter(role -> role.description() != null)
+                .forEach(role -> catalogDescriptions.put(role.name(), role.description()));
+        Map<String, String> databaseDescriptions = new TreeMap<>();
+        rolePermissionCatalogRepository.findActiveRoleDescriptions().forEach(role ->
+                databaseDescriptions.put(role.name(), role.description()));
+        Set<String> descriptionDifferences = new TreeSet<>();
+        catalogDescriptions.forEach((roleName, catalogDescription) -> {
+            if (databaseDescriptions.containsKey(roleName)
+                    && !Objects.equals(catalogDescription, databaseDescriptions.get(roleName))) {
+                descriptionDifferences.add(roleName + " (YAML='" + catalogDescription
+                        + "', BD='" + databaseDescriptions.get(roleName) + "')");
+            }
+        });
         Set<String> extraAssignmentsInDatabase = difference(databaseAssignments, catalogAssignments);
 
         if (!missingRolesFromDatabase.isEmpty() || !extraRolesInDatabase.isEmpty()
-                || !missingAssignmentsFromDatabase.isEmpty() || !extraAssignmentsInDatabase.isEmpty()) {
+                || !missingAssignmentsFromDatabase.isEmpty() || !extraAssignmentsInDatabase.isEmpty()
+                || !descriptionDifferences.isEmpty()) {
             throw new CatalogValidationException("El catálogo YAML y la BD no coinciden en roles y asignaciones: "
                     + "faltan roles en BD=" + missingRolesFromDatabase
                     + ", sobran roles en BD=" + extraRolesInDatabase
                     + ", faltan asignaciones en BD=" + missingAssignmentsFromDatabase
-                    + ", sobran asignaciones en BD=" + extraAssignmentsInDatabase + ".");
+                    + ", sobran asignaciones en BD=" + extraAssignmentsInDatabase
+                    + (descriptionDifferences.isEmpty() ? "" : ", descripciones distintas en BD=" + descriptionDifferences)
+                    + ".");
         }
     }
 

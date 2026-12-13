@@ -39,6 +39,13 @@ public class RolePermissionCatalogRepository {
                 (resultSet, rowNumber) -> resultSet.getString("name"));
     }
 
+    public List<ActiveRoleDescription> findActiveRoleDescriptions() {
+        return jdbcTemplate.query(
+                "SELECT name, description FROM roles WHERE deleted_at IS NULL",
+                (resultSet, rowNumber) -> new ActiveRoleDescription(
+                        resultSet.getString("name"), resultSet.getString("description")));
+    }
+
     public List<ActiveRolePermissionAssignment> findActiveRolePermissionAssignments() {
         return jdbcTemplate.query(
                 "SELECT roles.name AS role_name, permissions.name AS permission_name "
@@ -87,7 +94,7 @@ public class RolePermissionCatalogRepository {
 
         Map<String, Integer> roleIds = new HashMap<>();
         for (CatalogRole role : catalog.roles()) {
-            UpsertResult result = upsertRole(role.name());
+            UpsertResult result = upsertRole(role.name(), role.description());
             roleIds.put(role.name(), result.id());
             changed |= result.changed();
         }
@@ -147,12 +154,13 @@ public class RolePermissionCatalogRepository {
         return new UpsertResult(insertedId, true);
     }
 
-    private UpsertResult upsertRole(String name) {
+    private UpsertResult upsertRole(String name, String description) {
         List<Integer> activeIds = jdbcTemplate.query(
                 "SELECT id FROM roles WHERE name = ? AND deleted_at IS NULL ORDER BY id DESC LIMIT 1",
                 (resultSet, rowNumber) -> resultSet.getInt("id"), name);
         if (!activeIds.isEmpty()) {
-            return new UpsertResult(activeIds.getFirst(), false);
+            int activeId = activeIds.getFirst();
+            return new UpsertResult(activeId, updateRoleDescription(activeId, description));
         }
 
         List<Integer> deletedIds = jdbcTemplate.query(
@@ -160,13 +168,30 @@ public class RolePermissionCatalogRepository {
                 (resultSet, rowNumber) -> resultSet.getInt("id"), name);
         if (!deletedIds.isEmpty()) {
             int deletedId = deletedIds.getFirst();
-            jdbcTemplate.update("UPDATE roles SET deleted_at = NULL, updated_at = NOW() WHERE id = ?", deletedId);
+            if (description == null) {
+                jdbcTemplate.update("UPDATE roles SET deleted_at = NULL, updated_at = NOW() WHERE id = ?", deletedId);
+            } else {
+                jdbcTemplate.update(
+                        "UPDATE roles SET description = ?, deleted_at = NULL, updated_at = NOW() WHERE id = ?",
+                        description, deletedId);
+            }
             return new UpsertResult(deletedId, true);
         }
 
-        int insertedId = jdbcTemplate.queryForObject("INSERT INTO roles (name) VALUES (?) RETURNING id",
-                Integer.class, name);
+        Integer insertedId = description == null
+                ? jdbcTemplate.queryForObject("INSERT INTO roles (name) VALUES (?) RETURNING id", Integer.class, name)
+                : jdbcTemplate.queryForObject(
+                        "INSERT INTO roles (name, description) VALUES (?, ?) RETURNING id",
+                        Integer.class, name, description);
         return new UpsertResult(insertedId, true);
+    }
+
+    private boolean updateRoleDescription(int roleId, String description) {
+        if (description == null) {
+            return false;
+        }
+        return jdbcTemplate.update("UPDATE roles SET description = ?, updated_at = NOW() "
+                + "WHERE id = ? AND description IS DISTINCT FROM ?", description, roleId, description) > 0;
     }
 
     private UpsertResult upsertRolePermission(int roleId, int permissionId) {
@@ -298,6 +323,9 @@ public class RolePermissionCatalogRepository {
     }
 
     public record ActivePermission(String name, String description) {
+    }
+
+    public record ActiveRoleDescription(String name, String description) {
     }
 
     public record ActiveRolePermissionAssignment(String roleName, String permissionName) {

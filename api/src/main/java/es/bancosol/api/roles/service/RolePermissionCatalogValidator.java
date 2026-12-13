@@ -30,6 +30,9 @@ public class RolePermissionCatalogValidator {
             if (previousRole != null) {
                 throw duplicateValue("rol", role.name(), role.nameSource(), previousRole.nameSource());
             }
+            if (role.description() != null && role.description().isBlank()) {
+                throw invalid(role.descriptionSource(), "La descripción del rol no puede estar vacía.");
+            }
             validateRoleAssignments(role, permissionsByName);
         }
     }

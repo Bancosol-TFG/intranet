@@ -1,2 +1,3 @@
 name: COORDINATOR
+description: "Coordina las zonas que tiene asignadas en cada campaña y gestiona los voluntarios de Bancosol."
 permissions: []
