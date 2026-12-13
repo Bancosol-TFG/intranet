@@ -1,9 +1,8 @@
 package es.bancosol.api.stores.dto;
 
-import es.bancosol.api.stores.dto.ChainResponse;
 import es.bancosol.api.stores.entity.Store;
-import es.bancosol.api.territory.dto.ZoneResponse;
 import es.bancosol.api.territory.dto.LocalityResponse;
+import es.bancosol.api.territory.dto.ZoneResponse;
 
 public record StoreResponse(Integer id, String name, String address, Integer checkoutShelfs, ChainResponse chain,
                             ZoneResponse zone, LocalityResponse locality) {
