@@ -21,7 +21,9 @@ Sin `ROLE_LIST`, la navegación no muestra el acceso a la pantalla y la ruta dir
 
 El alta envía `POST /roles`. El formulario requiere reconocimiento explícito («Entiendo el impacto y sé lo que estoy haciendo») antes de habilitar la creación. El rol se crea sin permisos: después solo se le pueden asignar permisos que ya existan en el catálogo, no permisos nuevos escritos desde el formulario.
 
-La edición tiene dos confirmaciones. Al iniciar la edición de un rol, confirma que entiendes que el cambio puede afectar a todas las personas que lo tienen y reconoce su impacto para habilitar la matriz. Después de seleccionar los cambios, la confirmación final muestra las asignaciones y revocaciones que se van a solicitar. La API guarda cada asignación y cada revocación por separado; si una solicitud falla, los cambios anteriores pueden haberse aplicado parcialmente. En ese caso, la pantalla vuelve a consultar el estado del servidor y avisa de que algunos cambios podrían haberse guardado.
+La edición tiene dos confirmaciones. Al iniciar la edición de un rol, confirma que entiendes que el cambio puede afectar a todas las personas que lo tienen y reconoce su impacto para habilitar la matriz. Después de seleccionar los cambios, la confirmación final muestra las asignaciones y revocaciones que se van a solicitar.
+
+`PUT /roles/permissions` actualiza todos los roles incluidos en una sola transacción. Si el lote cambia asignaciones, realiza una sola invalidación global de sesiones; un lote sin cambios no las invalida. También debe iniciar sesión de nuevo quien guarda. Las demás sesiones se redirigen a `/login` en su siguiente petición, sin notificación instantánea. Consulta [Autenticación](autenticacion.md#cambios-de-roles-y-permisos) y el [ADR-0025](../adr/0025-revocacion-global-de-sesiones-por-cambios-de-permisos.md).
 
 La respuesta paginada de roles incluye `id`, `name`, `description` y `userCount`. `description` puede ser `null`; en ese caso, la tarjeta muestra «Sin descripción disponible.». `userCount` cuenta los usuarios distintos con una asignación activa a ese rol y cuya cuenta no está eliminada lógicamente.
 
