@@ -6,9 +6,11 @@ import { Card } from "../../shared/components/Card";
 import { Checkbox } from "../../shared/components/Choice";
 import { EmptyState } from "../../shared/components/EmptyState";
 import { useToast } from "../../shared/components/toastContext";
-import type { Permission, Role } from "./rolesTypes";
 import { PermissionChangeConfirmation } from "./PermissionChangeConfirmation";
+import type { Permission, Role } from "./rolesTypes";
 import { useRolePermissions, useUpdateRolePermissions } from "./useRoles";
+
+const ADMIN_ROLE_ID = 1;
 
 type RolePermissionsState = {
   data: Permission[] | undefined;
@@ -67,18 +69,7 @@ function resolveRolePermissionError(error: unknown) {
 }
 
 function isAdmin(role: Role) {
-  return role.name.toUpperCase() === "ADMIN";
-}
-
-function MatrixColumns({ roles }: { roles: Role[] }) {
-  return (
-    <colgroup>
-      <col className="w-64" />
-      {roles.map((role) => (
-        <col key={role.id} className="w-36" />
-      ))}
-    </colgroup>
-  );
+  return role.id === ADMIN_ROLE_ID;
 }
 
 export function PermissionMatrix({
@@ -94,9 +85,8 @@ export function PermissionMatrix({
   const [draft, setDraft] = useState<RoleDraft | null>(null);
   const [confirmationMode, setConfirmationMode] = useState<"save" | "discard" | null>(null);
   const [saveError, setSaveError] = useState("");
-  const [matrixHeaderHeight, setMatrixHeaderHeight] = useState(72);
-  const [horizontalScrollLeft, setHorizontalScrollLeft] = useState(0);
-  const matrixHeaderRef = useRef<HTMLElement>(null);
+  const headerScrollRef = useRef<HTMLDivElement>(null);
+  const bodyScrollRef = useRef<HTMLDivElement>(null);
   const updatePermissions = useUpdateRolePermissions();
   const showToast = useToast();
   const reportQuery = useCallback((roleId: number, state: RolePermissionsState) => {
@@ -113,19 +103,6 @@ export function PermissionMatrix({
       }
       return { ...current, [roleId]: state };
     });
-  }, []);
-
-  useEffect(() => {
-    const header = matrixHeaderRef.current;
-    if (!header || typeof ResizeObserver === "undefined") return;
-    const updateHeight = () => {
-      const height = header.getBoundingClientRect().height;
-      if (height > 0) setMatrixHeaderHeight(height);
-    };
-    updateHeight();
-    const observer = new ResizeObserver(updateHeight);
-    observer.observe(header);
-    return () => observer.disconnect();
   }, []);
 
   const queries = roles.map((role) => roleQueries[role.id]);
@@ -227,13 +204,16 @@ export function PermissionMatrix({
   }
 
   const confirmationOpen = confirmationMode !== null;
+  const matrixColumnsStyle = {
+    gridTemplateColumns: `fit-content(33cqw) repeat(${roles.length}, minmax(8rem, 1fr)) minmax(0, 1fr)`,
+  };
 
   return (
-    <Card>
-      <header
-        ref={matrixHeaderRef}
-        className="sticky top-15 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-line bg-surface px-5 py-4"
-      >
+    <Card
+      className="flex h-[80vh] min-h-0 shrink-0 flex-col overflow-hidden"
+      contentClassName="@container flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+    >
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line bg-surface px-5 py-4">
         <div>
           <h2 className="text-base font-semibold">Matriz de permisos</h2>
           <p className="text-xs text-fg-2">Consulta y gestiona las asignaciones por rol.</p>
@@ -261,7 +241,11 @@ export function PermissionMatrix({
         </div>
       </header>
 
-      <div>
+      <div
+        role="region"
+        aria-label="Matriz desplazable de permisos"
+        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+      >
         {roles.map((role) => (
           <RolePermissionsQuery key={role.id} role={role} onChange={reportQuery} />
         ))}
@@ -269,14 +253,14 @@ export function PermissionMatrix({
         {saveError && (
           <p
             role="alert"
-            className="m-4 rounded-control bg-danger-bg px-3 py-2 text-sm text-danger"
+            className="m-4 shrink-0 rounded-control bg-danger-bg px-3 py-2 text-sm text-danger"
           >
             {saveError}
           </p>
         )}
 
         {draft && (
-          <p className="px-5 pt-4 text-sm text-fg-2" aria-live="polite">
+          <p className="shrink-0 px-5 pt-4 text-sm text-fg-2" aria-live="polite">
             {hasChanges
               ? `Se modificarán ${roleChanges.length} ${
                   roleChanges.length === 1 ? "rol" : "roles"
@@ -288,11 +272,14 @@ export function PermissionMatrix({
         )}
 
         {loading ? (
-          <div role="status" className="px-2 py-10 text-center text-sm text-fg-2">
+          <div
+            role="status"
+            className="grid min-h-0 flex-1 place-items-center px-2 py-10 text-center text-sm text-fg-2"
+          >
             Cargando asignaciones de permisos…
           </div>
         ) : failedQuery ? (
-          <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-y-auto px-4 py-10 text-center">
             <EmptyState {...resolveRolePermissionError(failedQuery.error)} />
             {!forbidden && (
               <Button
@@ -313,106 +300,112 @@ export function PermissionMatrix({
             )}
           </div>
         ) : permissions.length === 0 ? (
-          <EmptyState title="No hay permisos" text="Todavía no hay permisos en el catálogo." />
+          <div className="grid min-h-0 flex-1 place-items-center">
+            <EmptyState title="No hay permisos" text="Todavía no hay permisos en el catálogo." />
+          </div>
         ) : (
-          <>
+          <div
+            role="table"
+            aria-label="Matriz de permisos por rol"
+            aria-colcount={roles.length + 1}
+            aria-rowcount={permissions.length + 1}
+            className="flex min-h-0 min-w-0 flex-1 flex-col"
+          >
             <div
-              aria-hidden="true"
-              style={{ top: `calc(3.75rem + ${matrixHeaderHeight}px)` }}
-              className="sticky z-20 overflow-hidden bg-surface-2"
+              role="rowgroup"
+              className="shrink-0 min-w-0 overflow-x-auto overflow-y-hidden border-b border-line bg-surface-2 pr-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              onScroll={(event) => {
+                const body = bodyScrollRef.current;
+                if (body && body.scrollLeft !== event.currentTarget.scrollLeft) {
+                  body.scrollLeft = event.currentTarget.scrollLeft;
+                }
+              }}
+              ref={headerScrollRef}
             >
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 z-30 flex w-64 items-center border-b border-line bg-surface-2 px-4 py-2 font-semibold">
-                  Permiso
-                </div>
-                <table
-                  className="w-full min-w-max border-collapse text-left text-sm"
-                  style={{ transform: `translateX(-${horizontalScrollLeft}px)` }}
+              <div role="row" className="grid w-max min-w-full" style={matrixColumnsStyle}>
+                <div
+                  role="columnheader"
+                  className="sticky left-0 z-20 min-w-0 bg-surface-2 py-2 pr-[5px] pl-4 font-semibold"
                 >
-                  <MatrixColumns roles={roles} />
-                  <thead>
-                    <tr className="border-b border-line bg-surface-2">
-                      <th scope="col" className="px-4 py-2">
-                        <span className="invisible">Permiso</span>
-                      </th>
-                      {roles.map((role) => (
-                        <th
-                          key={role.id}
-                          scope="col"
-                          className="bg-surface-2 px-4 py-2 text-center font-semibold"
-                        >
-                          {role.name}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                </table>
+                  <div
+                    aria-hidden="true"
+                    className="invisible h-0 w-max overflow-hidden whitespace-nowrap text-sm font-medium"
+                  >
+                    {permissions.map((permission) => (
+                      <span key={permission.id} className="block">
+                        {permission.description}
+                      </span>
+                    ))}
+                  </div>
+                  <span className="absolute top-1/2 left-4 -translate-y-1/2">Permiso</span>
+                </div>
+                {roles.map((role) => (
+                  <div
+                    key={role.id}
+                    role="columnheader"
+                    className="min-w-0 bg-surface-2 px-2 py-2 text-center font-semibold"
+                  >
+                    <span className="mx-auto block max-w-32 break-words">{role.name}</span>
+                  </div>
+                ))}
+                <div aria-hidden="true" />
               </div>
             </div>
             <div
-              role="region"
-              aria-label="Matriz desplazable de permisos"
-              className="overflow-x-auto"
-              onScroll={(event) => setHorizontalScrollLeft(event.currentTarget.scrollLeft)}
+              role="rowgroup"
+              className="grid min-h-0 min-w-0 flex-1 content-start overflow-auto overscroll-contain [scrollbar-gutter:stable]"
+              style={matrixColumnsStyle}
               tabIndex={0}
+              onScroll={(event) => {
+                const header = headerScrollRef.current;
+                if (header && header.scrollLeft !== event.currentTarget.scrollLeft) {
+                  header.scrollLeft = event.currentTarget.scrollLeft;
+                }
+              }}
+              ref={bodyScrollRef}
             >
-              <table
-                aria-label="Matriz de permisos por rol"
-                className="w-full min-w-max border-collapse text-left text-sm"
-              >
-                <MatrixColumns roles={roles} />
-                <thead className="sr-only">
-                  <tr>
-                    <th scope="col">Permiso</th>
-                    {roles.map((role) => (
-                      <th key={role.id} scope="col">
-                        {role.name}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {permissions.map((permission) => (
-                    <tr key={permission.id} className="border-b border-line last:border-0">
-                      <th
-                        scope="row"
-                        className="sticky left-0 z-10 bg-surface px-4 py-1.5 font-medium"
+              {permissions.map((permission) => (
+                <div
+                  key={permission.id}
+                  role="row"
+                  className="col-span-full grid grid-cols-subgrid"
+                >
+                  <div
+                    role="rowheader"
+                    className="sticky left-0 z-10 min-w-0 border-b border-line bg-surface py-1.5 pr-[5px] pl-4 font-medium"
+                  >
+                    {permission.description}
+                  </div>
+                  {roles.map((role) => {
+                    const originalAssigned = Boolean(
+                      roleQueries[role.id]?.data?.some(
+                        (assignedPermission) => assignedPermission.id === permission.id,
+                      ),
+                    );
+                    const assigned = draft
+                      ? (draft.permissionIds.get(role.id)?.has(permission.id) ?? false)
+                      : originalAssigned;
+                    const changed = Boolean(draft) && assigned !== originalAssigned;
+                    const disabled = !draft || isAdmin(role) || !canUpdate || isSaving;
+                    return (
+                      <div
+                        key={role.id}
+                        role="cell"
+                        className={`grid min-w-0 min-h-9 place-items-center border-b border-line px-2 py-1.5 text-center ${changed ? "bg-brand-50" : ""}`}
                       >
-                        {permission.description}
-                      </th>
-                      {roles.map((role) => {
-                        const originalAssigned = Boolean(
-                          roleQueries[role.id]?.data?.some(
-                            (assignedPermission) => assignedPermission.id === permission.id,
-                          ),
-                        );
-                        const assigned = draft
-                          ? (draft.permissionIds.get(role.id)?.has(permission.id) ?? false)
-                          : originalAssigned;
-                        const changed = Boolean(draft) && assigned !== originalAssigned;
-                        const disabled = !draft || isAdmin(role) || !canUpdate || isSaving;
-                        return (
-                          <td
-                            key={role.id}
-                            className={`px-4 py-1.5 text-center ${changed ? "bg-brand-50" : ""}`}
-                          >
-                            <span className="inline-flex justify-center">
-                              <Checkbox
-                                checked={assigned}
-                                disabled={disabled}
-                                ariaLabel={`${permission.description} para ${role.name}`}
-                                onChange={(checked) => togglePermission(role, permission, checked)}
-                              />
-                            </span>
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                        <Checkbox
+                          checked={assigned}
+                          disabled={disabled}
+                          ariaLabel={`${permission.description} para ${role.name}`}
+                          onChange={(checked) => togglePermission(role, permission, checked)}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
             </div>
-          </>
+          </div>
         )}
       </div>
 

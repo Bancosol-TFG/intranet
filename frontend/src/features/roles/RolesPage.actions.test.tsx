@@ -10,19 +10,19 @@ import type { Role } from "./rolesTypes";
 
 const ADMIN_ROLE = {
   id: 1,
-  name: "ADMIN",
+  name: "Administrador",
   description: "Administración",
   userCount: 1,
 };
 const VOLUNTEER_ROLE = {
   id: 2,
-  name: "VOLUNTEER",
+  name: "Voluntario",
   description: "Voluntariado",
   userCount: 2,
 };
 const COORDINATOR_ROLE = {
   id: 3,
-  name: "COORDINATOR",
+  name: "Coordinador",
   description: "Coordinación",
   userCount: 1,
 };
@@ -267,11 +267,11 @@ describe("RolesPage actions", () => {
     const matrix = await screen.findByRole("table", { name: "Matriz de permisos por rol" });
     expect(screen.getAllByRole("button", { name: "Editar" })).toHaveLength(1);
     expect(
-      within(screen.getByRole("columnheader", { name: "ADMIN" })).queryByRole("button"),
+      within(screen.getByRole("columnheader", { name: "Administrador" })).queryByRole("button"),
     ).toBeNull();
     await enterPermissionEdit();
     fireEvent.click(
-      within(matrix).getByRole("checkbox", { name: "Crear usuarios para VOLUNTEER" }),
+      within(matrix).getByRole("checkbox", { name: "Crear usuarios para Voluntario" }),
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
@@ -280,7 +280,7 @@ describe("RolesPage actions", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Seguir editando" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(
-      within(matrix).getByRole("checkbox", { name: "Crear usuarios para VOLUNTEER" }),
+      within(matrix).getByRole("checkbox", { name: "Crear usuarios para Voluntario" }),
     ).toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     fireEvent.click(
@@ -290,12 +290,12 @@ describe("RolesPage actions", () => {
       ),
     );
     expect(
-      within(matrix).getByRole("checkbox", { name: "Crear usuarios para VOLUNTEER" }),
+      within(matrix).getByRole("checkbox", { name: "Crear usuarios para Voluntario" }),
     ).not.toBeChecked();
     expect(getWriteCalls(fetchMock)).toHaveLength(0);
   });
 
-  it("keeps a full-matrix draft, highlights changes, and never enables ADMIN", async () => {
+  it("keeps a full-matrix draft, highlights changes, and never enables Administrador", async () => {
     authenticateWith(EDIT_PERMISSIONS);
     const fetchMock = createRoleMatrixFetch();
     renderRolesPage();
@@ -304,27 +304,27 @@ describe("RolesPage actions", () => {
 
     const matrix = screen.getByRole("table", { name: "Matriz de permisos por rol" });
     const adminCells = [
-      within(matrix).getByRole("checkbox", { name: "Crear usuarios para ADMIN" }),
-      within(matrix).getByRole("checkbox", { name: "Consultar usuarios para ADMIN" }),
+      within(matrix).getByRole("checkbox", { name: "Crear usuarios para Administrador" }),
+      within(matrix).getByRole("checkbox", { name: "Consultar usuarios para Administrador" }),
     ];
     expect(adminCells.every((checkbox) => (checkbox as HTMLInputElement).disabled)).toBe(true);
     expect(
-      within(screen.getByRole("columnheader", { name: "ADMIN" })).queryByRole("button"),
+      within(screen.getByRole("columnheader", { name: "Administrador" })).queryByRole("button"),
     ).toBeNull();
     expect(screen.queryByRole("button", { name: "Editar" })).not.toBeInTheDocument();
 
     const grantCheckbox = within(matrix).getByRole("checkbox", {
-      name: "Crear usuarios para VOLUNTEER",
+      name: "Crear usuarios para Voluntario",
     });
     const revokeCheckbox = within(matrix).getByRole("checkbox", {
-      name: "Consultar usuarios para VOLUNTEER",
+      name: "Consultar usuarios para Voluntario",
     });
     fireEvent.click(grantCheckbox);
     fireEvent.click(revokeCheckbox);
     expect(grantCheckbox).toBeChecked();
     expect(revokeCheckbox).not.toBeChecked();
-    expect(grantCheckbox.closest("td")).toHaveClass("bg-brand-50");
-    expect(revokeCheckbox.closest("td")).toHaveClass("bg-brand-50");
+    expect(grantCheckbox.closest('[role="cell"]')).toHaveClass("bg-brand-50");
+    expect(revokeCheckbox.closest('[role="cell"]')).toHaveClass("bg-brand-50");
 
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     fireEvent.click(
@@ -346,7 +346,7 @@ describe("RolesPage actions", () => {
     expect(screen.queryByRole("button", { name: "Editar" })).not.toBeInTheDocument();
     const matrix = screen.getByRole("table", { name: "Matriz de permisos por rol" });
     expect(
-      within(matrix).getByRole("checkbox", { name: "Crear usuarios para VOLUNTEER" }),
+      within(matrix).getByRole("checkbox", { name: "Crear usuarios para Voluntario" }),
     ).toBeDisabled();
     expect(getWriteCalls(fetchMock)).toHaveLength(0);
   });
@@ -359,13 +359,13 @@ describe("RolesPage actions", () => {
     await enterPermissionEdit();
     const matrix = screen.getByRole("table", { name: "Matriz de permisos por rol" });
     fireEvent.click(
-      within(matrix).getByRole("checkbox", { name: "Crear usuarios para VOLUNTEER" }),
+      within(matrix).getByRole("checkbox", { name: "Crear usuarios para Voluntario" }),
     );
     fireEvent.click(
-      within(matrix).getByRole("checkbox", { name: "Consultar usuarios para VOLUNTEER" }),
+      within(matrix).getByRole("checkbox", { name: "Consultar usuarios para Voluntario" }),
     );
     fireEvent.click(
-      within(matrix).getByRole("checkbox", { name: "Crear usuarios para COORDINATOR" }),
+      within(matrix).getByRole("checkbox", { name: "Crear usuarios para Coordinador" }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
 
@@ -432,7 +432,7 @@ describe("RolesPage actions", () => {
     await enterPermissionEdit();
     const matrix = screen.getByRole("table", { name: "Matriz de permisos por rol" });
     fireEvent.click(
-      within(matrix).getByRole("checkbox", { name: "Crear usuarios para VOLUNTEER" }),
+      within(matrix).getByRole("checkbox", { name: "Crear usuarios para Voluntario" }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     const dialog = await screen.findByRole("dialog", { name: "Confirmar cambios de permisos" });
@@ -447,7 +447,7 @@ describe("RolesPage actions", () => {
       "No se ha podido completar la operación.",
     );
     expect(
-      within(matrix).getByRole("checkbox", { name: "Crear usuarios para VOLUNTEER" }),
+      within(matrix).getByRole("checkbox", { name: "Crear usuarios para Voluntario" }),
     ).toBeChecked();
     expect(getWriteCalls(fetchMock)).toHaveLength(1);
   });

@@ -46,25 +46,25 @@ class RoleDescriptionCatalogTests {
         assertThat(catalog.roles())
                 .extracting("name", "description")
                 .containsExactly(
-                        org.assertj.core.groups.Tuple.tuple("ADMIN", ADMIN_DESCRIPTION),
+                        org.assertj.core.groups.Tuple.tuple("Administrador", ADMIN_DESCRIPTION),
                         org.assertj.core.groups.Tuple.tuple("COLLABORATOR-MANAGER", COLLABORATOR_MANAGER_DESCRIPTION),
-                        org.assertj.core.groups.Tuple.tuple("COORDINATOR", COORDINATOR_DESCRIPTION),
+                        org.assertj.core.groups.Tuple.tuple("Coordinador", COORDINATOR_DESCRIPTION),
                         org.assertj.core.groups.Tuple.tuple("GROUP-LEADER", STORE_MANAGER_DESCRIPTION),
-                        org.assertj.core.groups.Tuple.tuple("VOLUNTEER", null));
+                        org.assertj.core.groups.Tuple.tuple("Voluntario", null));
     }
 
     @Test
     void forceSynchronizesDeclaredDescriptionsAndPreservesVolunteerDescription() {
         String volunteerDescription = "Descripción personalizada";
-        jdbcTemplate.update("UPDATE roles SET description = ? WHERE name = 'VOLUNTEER' AND deleted_at IS NULL",
+        jdbcTemplate.update("UPDATE roles SET description = ? WHERE name = 'Voluntario' AND deleted_at IS NULL",
                 volunteerDescription);
         permissionCatalogSynchronizer.run(new DefaultApplicationArguments(new String[0]));
 
-        assertThat(roleDescription("ADMIN")).isEqualTo(ADMIN_DESCRIPTION);
-        assertThat(roleDescription("COORDINATOR")).isEqualTo(COORDINATOR_DESCRIPTION);
+        assertThat(roleDescription("Administrador")).isEqualTo(ADMIN_DESCRIPTION);
+        assertThat(roleDescription("Coordinador")).isEqualTo(COORDINATOR_DESCRIPTION);
         assertThat(roleDescription("COLLABORATOR-MANAGER")).isEqualTo(COLLABORATOR_MANAGER_DESCRIPTION);
         assertThat(roleDescription("GROUP-LEADER")).isEqualTo(STORE_MANAGER_DESCRIPTION);
-        assertThat(roleDescription("VOLUNTEER")).isEqualTo(volunteerDescription);
+        assertThat(roleDescription("Voluntario")).isEqualTo(volunteerDescription);
     }
 
     @Test

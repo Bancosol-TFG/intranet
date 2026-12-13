@@ -10,13 +10,13 @@ import { RolesPage } from "./RolesPage";
 
 const ROLE = {
   id: 1,
-  name: "ADMIN",
+  name: "Administrador",
   description: "Administración de la intranet",
   userCount: 3,
 };
 const VOLUNTEER_ROLE = {
   id: 2,
-  name: "VOLUNTEER",
+  name: "Voluntario",
   description: null,
   userCount: 1,
 };
@@ -112,20 +112,35 @@ describe("RolesPage", () => {
 
     renderRolesPage();
 
-    expect(await screen.findByRole("heading", { name: "ADMIN" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "VOLUNTEER" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Administrador" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Voluntario" })).toBeInTheDocument();
     expect(screen.getByText("Administración de la intranet")).toBeInTheDocument();
     expect(screen.getByText("Sin descripción disponible.")).toBeInTheDocument();
     expect(screen.getByText("3 usuarios")).toBeInTheDocument();
     expect(screen.getByText("1 usuario")).toBeInTheDocument();
 
     const matrix = await screen.findByRole("table", { name: "Matriz de permisos por rol" });
-    expect(within(matrix).getByText("Consultar roles")).toBeInTheDocument();
-    expect(within(matrix).getByText("Crear usuarios")).toBeInTheDocument();
+    const matrixCard = screen
+      .getByRole("heading", { name: "Matriz de permisos" })
+      .closest("section");
+    const matrixScrollRegion = screen.getByRole("region", {
+      name: "Matriz desplazable de permisos",
+    });
+    const matrixRowGroups = within(matrix).getAllByRole("rowgroup");
+    expect(matrixCard).toHaveClass("h-[80vh]");
+    expect(matrixScrollRegion).toContainElement(matrix);
+    expect(matrixRowGroups[0]).toHaveClass("overflow-x-auto", "overflow-y-hidden");
+    expect(matrixRowGroups[1]).toHaveClass("overflow-auto");
+    expect(within(matrix).getByRole("rowheader", { name: "Consultar roles" })).toBeInTheDocument();
+    expect(within(matrix).getByRole("rowheader", { name: "Crear usuarios" })).toBeInTheDocument();
+    expect(within(matrix).getByRole("rowheader", { name: "Consultar roles" })).toHaveClass(
+      "sticky",
+      "left-0",
+    );
     expect(within(matrix).queryByText("ROLE_LIST")).not.toBeInTheDocument();
     expect(within(matrix).queryByText("USER_CREATE")).not.toBeInTheDocument();
-    expect(within(matrix).getByRole("columnheader", { name: "ADMIN" })).toBeInTheDocument();
-    expect(within(matrix).getByRole("columnheader", { name: "VOLUNTEER" })).toBeInTheDocument();
+    expect(within(matrix).getByRole("columnheader", { name: "Administrador" })).toBeInTheDocument();
+    expect(within(matrix).getByRole("columnheader", { name: "Voluntario" })).toBeInTheDocument();
 
     const checkboxes = within(matrix).getAllByRole("checkbox");
     expect(checkboxes).toHaveLength(4);

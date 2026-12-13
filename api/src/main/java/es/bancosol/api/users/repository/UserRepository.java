@@ -41,4 +41,11 @@ public interface UserRepository extends JpaRepository<User, Integer> {
             SELECT :userId, id FROM roles WHERE name IN (:roleNames) AND deleted_at IS NULL
             """, nativeQuery = true)
     void assignRoles(@Param("userId") Integer userId, @Param("roleNames") List<String> roleNames);
+
+    @Modifying
+    @Query(value = """
+            INSERT INTO user_roles (user_id, role_id)
+            SELECT :userId, id FROM roles WHERE id = :roleId AND deleted_at IS NULL
+            """, nativeQuery = true)
+    void assignRole(@Param("userId") Integer userId, @Param("roleId") Integer roleId);
 }
