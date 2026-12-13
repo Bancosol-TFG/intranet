@@ -1,8 +1,26 @@
 package es.bancosol.api.roles.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+
 import es.bancosol.api.roles.dto.CatalogPermission;
 import es.bancosol.api.roles.dto.CatalogPermissionReference;
 import es.bancosol.api.roles.dto.CatalogRole;
@@ -11,22 +29,6 @@ import es.bancosol.api.roles.dto.RolePermissionCatalog;
 import es.bancosol.api.roles.repository.RolePermissionCatalogRepository;
 import es.bancosol.api.roles.repository.RolePermissionCatalogRepository.ActivePermission;
 import es.bancosol.api.roles.repository.RolePermissionCatalogRepository.ActiveRolePermissionAssignment;
-import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-import static org.mockito.ArgumentMatchers.startsWith;
 
 class RolePermissionCatalogDatabaseCheckerTests {
     private static final CatalogSource SOURCE = new CatalogSource("catalog.yaml", 1, "name");
@@ -35,10 +37,10 @@ class RolePermissionCatalogDatabaseCheckerTests {
     void acceptsMatchingPermissionsRolesAndAssignments() {
         RolePermissionCatalog catalog = catalog(
                 List.of("READ", "WRITE"),
-                List.of(role("ADMIN", "READ", "WRITE"), role("VIEWER", "READ")));
+                List.of(role("Administrador", "READ", "WRITE"), role("VIEWER", "READ")));
         RolePermissionCatalogDatabaseChecker checker = checker(
-                permissions("WRITE", "READ"), List.of("VIEWER", "ADMIN"),
-                Set.of(new Assignment("ADMIN", "READ"), new Assignment("ADMIN", "WRITE"),
+                permissions("WRITE", "READ"), List.of("VIEWER", "Administrador"),
+                Set.of(new Assignment("Administrador", "READ"), new Assignment("Administrador", "WRITE"),
                         new Assignment("VIEWER", "READ")));
 
         assertThatCode(() -> checker.checkPermissions(catalog)).doesNotThrowAnyException();
@@ -79,17 +81,17 @@ class RolePermissionCatalogDatabaseCheckerTests {
     @Test
     void reportsRoleAndAssignmentDifferencesInSortedOrder() {
         RolePermissionCatalog catalog = catalog(List.of("READ"), List.of(
-                role("ADMIN", "READ"), role("VOLUNTEER")));
+                role("Administrador", "READ"), role("Voluntario")));
         RolePermissionCatalogDatabaseChecker checker = checker(
-                permissions("READ"), List.of("LEGACY", "ADMIN"),
-                Set.of(new Assignment("LEGACY", "LEGACY_PERMISSION"), new Assignment("ADMIN", "WRITE")));
+                permissions("READ"), List.of("LEGACY", "Administrador"),
+                Set.of(new Assignment("LEGACY", "LEGACY_PERMISSION"), new Assignment("Administrador", "WRITE")));
 
         assertThatThrownBy(() -> checker.checkRoles(catalog))
                 .isInstanceOf(CatalogValidationException.class)
                 .hasMessage("El catálogo YAML y la BD no coinciden en roles y asignaciones: "
-                        + "faltan roles en BD=[VOLUNTEER], sobran roles en BD=[LEGACY], "
-                        + "faltan asignaciones en BD=[ADMIN -> READ], "
-                        + "sobran asignaciones en BD=[ADMIN -> WRITE, LEGACY -> LEGACY_PERMISSION].");
+                        + "faltan roles en BD=[Voluntario], sobran roles en BD=[LEGACY], "
+                        + "faltan asignaciones en BD=[Administrador -> READ], "
+                        + "sobran asignaciones en BD=[Administrador -> WRITE, LEGACY -> LEGACY_PERMISSION].");
     }
 
     @Test
@@ -129,7 +131,7 @@ class RolePermissionCatalogDatabaseCheckerTests {
                 });
         doAnswer(invocation -> 0).when(jdbcTemplate).update(anyString(), any(Object[].class));
         RolePermissionCatalogRepository repository = new RolePermissionCatalogRepository(jdbcTemplate);
-        RolePermissionCatalog catalog = new RolePermissionCatalog(List.of(), List.of(role("ADMIN")));
+        RolePermissionCatalog catalog = new RolePermissionCatalog(List.of(), List.of(role("Administrador")));
 
         boolean changed = repository.reconcileCatalog(catalog);
 

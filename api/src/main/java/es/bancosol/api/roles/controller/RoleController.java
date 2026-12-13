@@ -4,6 +4,7 @@ import java.util.List;
 import es.bancosol.api.common.security.PermissionCode;
 import es.bancosol.api.common.security.RequiresPermission;
 import es.bancosol.api.roles.dto.PermissionResponse;
+import es.bancosol.api.roles.dto.RolePermissionBatchRequest;
 import es.bancosol.api.roles.dto.RoleRequest;
 import es.bancosol.api.roles.dto.RoleResponse;
 import es.bancosol.api.roles.service.RolePermissionService;
@@ -47,6 +48,13 @@ public class RoleController {
     @RequiresPermission(PermissionCode.ROLE_PERMISSION_LIST)
     public List<PermissionResponse> listPermissions(@PathVariable Integer roleId) {
         return rolePermissionService.list(roleId);
+    }
+
+    @PutMapping("/permissions")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @RequiresPermission(PermissionCode.ROLE_PERMISSION_UPDATE)
+    public void updatePermissions(@Valid @RequestBody RolePermissionBatchRequest request) {
+        rolePermissionService.updatePermissions(request);
     }
 
     @PutMapping("/{roleId}/permissions/{permissionId}")

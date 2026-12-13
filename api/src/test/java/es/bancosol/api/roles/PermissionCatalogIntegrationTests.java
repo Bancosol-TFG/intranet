@@ -1,5 +1,13 @@
 package es.bancosol.api.roles;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -8,17 +16,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import es.bancosol.api.auth.service.PermissionChangeTracker;
-import es.bancosol.api.common.security.PermissionCode;
-import es.bancosol.api.roles.entity.Permission;
-import es.bancosol.api.roles.entity.Role;
-import es.bancosol.api.roles.entity.RolePermission;
-import es.bancosol.api.roles.repository.PermissionRepository;
-import es.bancosol.api.roles.repository.RolePermissionRepository;
-import es.bancosol.api.roles.repository.RoleRepository;
-import es.bancosol.api.roles.service.CatalogValidationException;
-import es.bancosol.api.roles.service.PermissionCatalogSynchronizer;
-import jakarta.persistence.EntityManager;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,12 +29,23 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import es.bancosol.api.auth.service.PermissionChangeTracker;
+import es.bancosol.api.auth.service.PostgresRefreshTokenStore;
+import es.bancosol.api.common.security.PermissionCode;
+import es.bancosol.api.roles.entity.Permission;
+import es.bancosol.api.roles.entity.Role;
+import es.bancosol.api.roles.entity.RolePermission;
+import es.bancosol.api.roles.repository.PermissionRepository;
+import es.bancosol.api.roles.repository.RolePermissionRepository;
+import es.bancosol.api.roles.repository.RoleRepository;
+import es.bancosol.api.roles.service.CatalogValidationException;
+import es.bancosol.api.roles.service.PermissionCatalogSynchronizer;
+import jakarta.persistence.EntityManager;
 
 @SpringBootTest(properties = "roles-and-permission-sync=FORCE")
 @Transactional
@@ -61,6 +70,9 @@ class PermissionCatalogIntegrationTests {
 
     @Autowired
     private StringRedisTemplate redisTemplate;
+
+    @MockitoSpyBean
+    private PostgresRefreshTokenStore refreshTokenStore;
 
     @BeforeEach
     void useForceModeByDefault() {
@@ -89,7 +101,7 @@ class PermissionCatalogIntegrationTests {
                 FROM roles
                 JOIN role_permissions ON role_permissions.role_id = roles.id
                 JOIN permissions ON permissions.id = role_permissions.permission_id
-                WHERE roles.name = 'ADMIN'
+                WHERE roles.name = 'Administrador'
                   AND roles.deleted_at IS NULL
                   AND role_permissions.deleted_at IS NULL
                   AND permissions.deleted_at IS NULL
@@ -103,7 +115,7 @@ class PermissionCatalogIntegrationTests {
     @Test
     void restoresCatalogPermissionRemovedFromAdminWhenSynchronizing() {
         Integer adminRoleId = jdbcTemplate.queryForObject(
-                "SELECT id FROM roles WHERE name = 'ADMIN' AND deleted_at IS NULL", Integer.class);
+                "SELECT id FROM roles WHERE name = 'Administrador' AND deleted_at IS NULL", Integer.class);
         Integer permissionId = jdbcTemplate.queryForObject(
                 "SELECT id FROM permissions WHERE name = ? AND deleted_at IS NULL",
                 Integer.class,
@@ -149,6 +161,34 @@ class PermissionCatalogIntegrationTests {
 
         assertThat(permissionRepository.findByName(extraPermissionName))
                 .hasValueSatisfying(permission -> assertThat(permission.getDeletedAt()).isNotNull());
+    }
+
+    @Test
+    void revokesSessionsWhenForceSynchronizationChangesEffectiveAssignments() {
+        Role runtimeRole = roleRepository.saveAndFlush(new Role("RUNTIME_PERMISSION_ROLE"));
+        Permission permission = permissionRepository.findByName(PermissionCode.ZONE_READ.name()).orElseThrow();
+        rolePermissionRepository.saveAndFlush(new RolePermission(runtimeRole, permission));
+        clearInvocations(refreshTokenStore);
+
+        permissionCatalogSynchronizer.run(emptyArguments());
+
+        assertThat(roleRepository.findByNameAndDeletedAtIsNull(runtimeRole.getName())).isEmpty();
+        verify(refreshTokenStore, times(1)).revokeAllActive(any());
+    }
+
+    @Test
+    void doesNotRevokeSessionsWhenForceSynchronizationChangesOnlyDescriptions() {
+        Permission permission = permissionRepository.findByName(PermissionCode.ZONE_READ.name()).orElseThrow();
+        permission.setDescription("Descripción temporal");
+        permissionRepository.saveAndFlush(permission);
+        clearInvocations(refreshTokenStore);
+
+        permissionCatalogSynchronizer.run(emptyArguments());
+        entityManager.clear();
+
+        assertThat(permissionRepository.findByName(PermissionCode.ZONE_READ.name()).orElseThrow().getDescription())
+                .isEqualTo(PermissionCode.ZONE_READ.getDescription());
+        verify(refreshTokenStore, never()).revokeAllActive(any());
     }
 
     @Test

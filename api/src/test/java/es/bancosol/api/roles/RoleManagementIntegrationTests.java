@@ -150,7 +150,7 @@ class RoleManagementIntegrationTests {
         assertActiveAssignmentCount(role, permission, 1);
         assert rolePermissionRepository.findByRole_IdAndPermission_IdAndDeletedAtIsNotNull(
                 role.getId(), permission.getId()).isEmpty();
-        verify(permissionChangeTracker, times(3)).markChanged();
+        verify(permissionChangeTracker, times(3)).markChangedAfterCommit();
     }
 
     @Test

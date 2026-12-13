@@ -1,6 +1,7 @@
 package es.bancosol.api.roles.service;
 
 import es.bancosol.api.auth.service.PermissionChangeTracker;
+import es.bancosol.api.auth.service.RefreshTokenStore;
 import es.bancosol.api.roles.dto.RolePermissionCatalog;
 import es.bancosol.api.roles.repository.RolePermissionCatalogRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,15 +16,13 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -43,12 +42,15 @@ class PermissionCatalogSynchronizerTests {
     @Mock
     private PermissionChangeTracker permissionChangeTracker;
 
+    @Mock
+    private RefreshTokenStore refreshTokenStore;
+
     private PermissionCatalogSynchronizer synchronizer;
 
     @BeforeEach
     void setUp() {
         synchronizer = new PermissionCatalogSynchronizer(catalogRepository, databaseChecker, catalogChecker,
-                permissionChangeTracker);
+                permissionChangeTracker, refreshTokenStore);
     }
 
     @Test
@@ -71,6 +73,7 @@ class PermissionCatalogSynchronizerTests {
 
         verify(catalogRepository).acquireAdvisoryLock();
         verify(catalogRepository).isInitialized();
+        verify(catalogRepository, times(2)).findActiveRolePermissionAssignments();
         verify(databaseChecker).checkPermissions(catalog);
         verify(catalogChecker).checkCatalog(catalog);
         verifyNoMoreInteractions(catalogRepository, databaseChecker, catalogChecker, permissionChangeTracker);
@@ -82,31 +85,22 @@ class PermissionCatalogSynchronizerTests {
         setSyncMode("IF_EMPTY");
         when(catalogRepository.isInitialized()).thenReturn(false);
         when(catalogRepository.initializeCatalog(catalog)).thenReturn(true);
-        TransactionSynchronizationManager.initSynchronization();
-        try {
-            synchronizer.run(null);
+        when(catalogRepository.findActiveRolePermissionAssignments())
+                .thenReturn(java.util.List.of(), java.util.List.of(
+                        new RolePermissionCatalogRepository.ActiveRolePermissionAssignment("Administrador", "ZONE_READ")));
 
-            verify(catalogRepository).acquireAdvisoryLock();
-            verify(catalogRepository).isInitialized();
-            verify(catalogRepository).initializeCatalog(catalog);
-            verify(databaseChecker).checkPermissions(catalog);
-            verify(databaseChecker).checkRoles(catalog);
-            verify(catalogChecker).checkCatalog(catalog);
-            verify(catalogRepository).markInitialized();
-            assertThat(TransactionSynchronizationManager.getSynchronizations()).hasSize(1);
-            verifyNoInteractions(permissionChangeTracker);
+        synchronizer.run(null);
 
-            TransactionSynchronization synchronization = TransactionSynchronizationManager.getSynchronizations()
-                    .getFirst();
-            synchronization.afterCommit();
-
-            verify(permissionChangeTracker).markChanged();
-            verifyNoMoreInteractions(catalogRepository, databaseChecker, catalogChecker, permissionChangeTracker);
-        } finally {
-            if (TransactionSynchronizationManager.isSynchronizationActive()) {
-                TransactionSynchronizationManager.clearSynchronization();
-            }
-        }
+        verify(catalogRepository).acquireAdvisoryLock();
+        verify(catalogRepository).isInitialized();
+        verify(catalogRepository).initializeCatalog(catalog);
+        verify(databaseChecker).checkPermissions(catalog);
+        verify(databaseChecker).checkRoles(catalog);
+        verify(catalogChecker).checkCatalog(catalog);
+        verify(catalogRepository).markInitialized();
+        verify(catalogRepository, times(2)).findActiveRolePermissionAssignments();
+        verify(refreshTokenStore).revokeAllActive(any());
+        verify(permissionChangeTracker).markChangedAfterCommit();
     }
 
     @Test
@@ -114,30 +108,21 @@ class PermissionCatalogSynchronizerTests {
         RolePermissionCatalog catalog = new RolePermissionCatalogLoader().load();
         setSyncMode("FORCE");
         when(catalogRepository.reconcileCatalog(catalog)).thenReturn(true);
-        TransactionSynchronizationManager.initSynchronization();
-        try {
-            synchronizer.run(null);
+        when(catalogRepository.findActiveRolePermissionAssignments())
+                .thenReturn(java.util.List.of(), java.util.List.of(
+                        new RolePermissionCatalogRepository.ActiveRolePermissionAssignment("Administrador", "ZONE_READ")));
 
-            verify(catalogRepository).acquireAdvisoryLock();
-            verify(catalogRepository).reconcileCatalog(catalog);
-            verify(databaseChecker).checkPermissions(catalog);
-            verify(databaseChecker).checkRoles(catalog);
-            verify(catalogChecker).checkCatalog(catalog);
-            verify(catalogRepository).markInitialized();
-            assertThat(TransactionSynchronizationManager.getSynchronizations()).hasSize(1);
-            verifyNoInteractions(permissionChangeTracker);
+        synchronizer.run(null);
 
-            TransactionSynchronization synchronization = TransactionSynchronizationManager.getSynchronizations()
-                    .getFirst();
-            synchronization.afterCommit();
-
-            verify(permissionChangeTracker).markChanged();
-            verifyNoMoreInteractions(catalogRepository, databaseChecker, catalogChecker, permissionChangeTracker);
-        } finally {
-            if (TransactionSynchronizationManager.isSynchronizationActive()) {
-                TransactionSynchronizationManager.clearSynchronization();
-            }
-        }
+        verify(catalogRepository).acquireAdvisoryLock();
+        verify(catalogRepository).reconcileCatalog(catalog);
+        verify(databaseChecker).checkPermissions(catalog);
+        verify(databaseChecker).checkRoles(catalog);
+        verify(catalogChecker).checkCatalog(catalog);
+        verify(catalogRepository).markInitialized();
+        verify(catalogRepository, times(2)).findActiveRolePermissionAssignments();
+        verify(refreshTokenStore).revokeAllActive(any());
+        verify(permissionChangeTracker).markChangedAfterCommit();
     }
 
     @Test
@@ -181,15 +166,17 @@ class PermissionCatalogSynchronizerTests {
         verify(databaseChecker).checkRoles(catalog);
         verify(catalogChecker).checkCatalog(catalog);
         verify(catalogRepository).markInitialized();
-        assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
+        verify(catalogRepository, times(2)).findActiveRolePermissionAssignments();
+        verify(refreshTokenStore, never()).revokeAllActive(any());
+        verify(permissionChangeTracker, never()).markChangedAfterCommit();
         verifyNoMoreInteractions(catalogRepository, databaseChecker, catalogChecker, permissionChangeTracker);
     }
 
     @Test
-    void reconciliationWithoutChangesDoesNotRegisterTokenInvalidation() {
+    void descriptionOnlyReconciliationDoesNotRevokeTokens() {
         RolePermissionCatalog catalog = new RolePermissionCatalogLoader().load();
         setSyncMode("FORCE");
-        when(catalogRepository.reconcileCatalog(catalog)).thenReturn(false);
+        when(catalogRepository.reconcileCatalog(catalog)).thenReturn(true);
 
         synchronizer.run(null);
 
@@ -199,8 +186,11 @@ class PermissionCatalogSynchronizerTests {
         verify(databaseChecker).checkRoles(catalog);
         verify(catalogChecker).checkCatalog(catalog);
         verify(catalogRepository).markInitialized();
-        assertThat(TransactionSynchronizationManager.isSynchronizationActive()).isFalse();
-        verifyNoMoreInteractions(catalogRepository, databaseChecker, catalogChecker, permissionChangeTracker);
+        verify(catalogRepository, times(2)).findActiveRolePermissionAssignments();
+        verify(refreshTokenStore, never()).revokeAllActive(any());
+        verify(permissionChangeTracker, never()).markChangedAfterCommit();
+        verifyNoMoreInteractions(
+                catalogRepository, databaseChecker, catalogChecker, permissionChangeTracker, refreshTokenStore);
     }
 
     @Test

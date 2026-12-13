@@ -1,13 +1,15 @@
 package es.bancosol.api.auth;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import com.jayway.jsonpath.JsonPath;
-import es.bancosol.api.auth.service.PermissionChangeTracker;
-import es.bancosol.api.users.entity.User;
-import es.bancosol.api.users.repository.UserRepository;
-import jakarta.servlet.http.Cookie;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,9 +23,12 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import com.jayway.jsonpath.JsonPath;
+
+import es.bancosol.api.auth.service.PermissionChangeTracker;
+import es.bancosol.api.users.entity.User;
+import es.bancosol.api.users.repository.UserRepository;
+import jakarta.servlet.http.Cookie;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -143,16 +148,16 @@ class AuthIntegrationTests {
         String adminEmail = createUser(false);
         jdbcTemplate.update("""
                 INSERT INTO user_roles (user_id, role_id)
-                SELECT users.id, roles.id FROM users, roles WHERE users.email = ? AND roles.name = 'ADMIN'
+                SELECT users.id, roles.id FROM users, roles WHERE users.email = ? AND roles.name = 'Administrador'
                 """, adminEmail);
-        String body = "{\"firstName\":\"Ana\",\"email\":\"%s\",\"roles\":[\"ADMIN\"]}".formatted(uniqueEmail());
+        String body = "{\"firstName\":\"Ana\",\"email\":\"%s\",\"roles\":[\"Administrador\"]}".formatted(uniqueEmail());
         mockMvc.perform(post("/users").header(HttpHeaders.AUTHORIZATION, bearer(login(regularEmail, PASSWORD, "WEB")))
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isForbidden());
         mockMvc.perform(post("/users").header(HttpHeaders.AUTHORIZATION, bearer(login(adminEmail, PASSWORD, "WEB")))
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.temporaryPassword").isNotEmpty());
-        String invalidPhoneBody = "{\"firstName\":\"Ana\",\"phoneNumber\":\"llamar luego\",\"email\":\"%s\",\"roles\":[\"ADMIN\"]}"
+        String invalidPhoneBody = "{\"firstName\":\"Ana\",\"phoneNumber\":\"llamar luego\",\"email\":\"%s\",\"roles\":[\"Administrador\"]}"
                 .formatted(uniqueEmail());
         mockMvc.perform(post("/users").header(HttpHeaders.AUTHORIZATION, bearer(login(adminEmail, PASSWORD, "WEB")))
                         .contentType(MediaType.APPLICATION_JSON).content(invalidPhoneBody))

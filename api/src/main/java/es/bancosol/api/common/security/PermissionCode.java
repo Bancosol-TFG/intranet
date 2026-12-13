@@ -56,6 +56,7 @@ public enum PermissionCode {
     ROLE_PERMISSION_LIST("Consultar los permisos de un rol"),
     ROLE_PERMISSION_ASSIGN("Asignar permisos a un rol"),
     ROLE_PERMISSION_REVOKE("Retirar permisos de un rol"),
+    ROLE_PERMISSION_UPDATE("Actualizar en lote los permisos de roles"),
     USER_CREATE("Dar de alta cuentas de usuario");
 
     private final String description;

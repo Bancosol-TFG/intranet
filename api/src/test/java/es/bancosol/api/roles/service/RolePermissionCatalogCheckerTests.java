@@ -100,9 +100,10 @@ class RolePermissionCatalogCheckerTests {
         checker.checkCatalog(new RolePermissionCatalogLoader().load());
 
         assertThat(output).contains("El permiso YAML 'ZONE_LIST' no está asociado a ningún endpoint.")
+                .contains("El permiso YAML 'ROLE_PERMISSION_UPDATE' no está asociado a ningún endpoint.")
                 .contains("El permiso activo en BD 'ZONE_LIST' no está asignado a ningún rol activo.")
                 .contains("archivos=")
-                .contains("permisos=56")
+                .contains("permisos=57")
                 .contains("roles=5")
                 .contains("endpoints=2");
     }

@@ -13,4 +13,6 @@ public interface RefreshTokenStore {
     void revokeSession(UUID sessionId, Instant now);
 
     void revokeAllForUser(Integer userId, Instant now);
+
+    void revokeAllActive(Instant now);
 }

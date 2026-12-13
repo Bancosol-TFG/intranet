@@ -1,14 +1,14 @@
 package es.bancosol.api.common.security;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
 import java.time.Instant;
 import java.util.stream.Stream;
-import es.bancosol.api.roles.dto.CatalogPermissionReference;
-import es.bancosol.api.roles.dto.CatalogRole;
-import es.bancosol.api.roles.entity.Permission;
-import es.bancosol.api.roles.repository.PermissionRepository;
-import es.bancosol.api.roles.service.CatalogValidationException;
-import es.bancosol.api.roles.service.RolePermissionCatalogChecker;
-import es.bancosol.api.roles.service.RolePermissionCatalogLoader;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -23,11 +23,13 @@ import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+import es.bancosol.api.roles.dto.CatalogPermissionReference;
+import es.bancosol.api.roles.dto.CatalogRole;
+import es.bancosol.api.roles.entity.Permission;
+import es.bancosol.api.roles.repository.PermissionRepository;
+import es.bancosol.api.roles.service.CatalogValidationException;
+import es.bancosol.api.roles.service.RolePermissionCatalogChecker;
+import es.bancosol.api.roles.service.RolePermissionCatalogLoader;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -126,7 +128,7 @@ class ControllerPermissionIntegrationTests {
                 """;
         String userBody = """
                 {"firstName":"Permission test","email":"permission-test@example.org",
-                "phoneNumber":"+1 (202) 555-0144","roles":["ADMIN"]}
+                "phoneNumber":"+1 (202) 555-0144","roles":["Administrador"]}
                 """;
         String missing = "/987654321";
         String contacts = "/collaborators" + missing + "/contacts";
@@ -136,6 +138,8 @@ class ControllerPermissionIntegrationTests {
         return Stream.of(
                 new WriteEndpoint(HttpMethod.POST, "/users", userBody, PermissionCode.USER_CREATE, 201),
                 new WriteEndpoint(HttpMethod.POST, "/roles", name, PermissionCode.ROLE_CREATE, 201),
+                new WriteEndpoint(HttpMethod.PUT, "/roles/permissions", "{\"roles\":[]}",
+                        PermissionCode.ROLE_PERMISSION_UPDATE, 204),
                 new WriteEndpoint(HttpMethod.POST, "/campaigns", campaign, PermissionCode.CAMPAIGN_CREATE, 404),
                 new WriteEndpoint(HttpMethod.PUT, "/campaigns" + missing, campaign, PermissionCode.CAMPAIGN_UPDATE, 404),
                 new WriteEndpoint(HttpMethod.POST, "/campaign-types", name, PermissionCode.CAMPAIGN_TYPE_CREATE, 201),
