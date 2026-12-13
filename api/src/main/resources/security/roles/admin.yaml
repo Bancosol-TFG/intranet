@@ -1,4 +1,5 @@
-name: ADMIN
+name: Administrador
+description: "Máximo responsable, responsable de campaña y administrador del sistema. Ve y modifica todo."
 permissions:
   - ZONE_LIST
   - ZONE_READ
@@ -55,4 +56,5 @@ permissions:
   - ROLE_PERMISSION_LIST
   - ROLE_PERMISSION_ASSIGN
   - ROLE_PERMISSION_REVOKE
+  - ROLE_PERMISSION_UPDATE
   - USER_CREATE

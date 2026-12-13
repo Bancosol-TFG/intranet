@@ -23,7 +23,7 @@ Para probar estos endpoints desde el navegador, consulta [Swagger UI](swagger.md
 
 ## Primer administrador
 
-Si `ADMIN_EMAIL` y `ADMIN_PASSWORD` están vacías, no se crea una cuenta de bootstrap. Si se configura una, también debe configurarse la otra; el arranque falla si falta alguna o no existe exactamente un rol `ADMIN` activo. Con ambas configuradas, la API crea la cuenta con ese rol salvo que el correo ya exista. Debe cambiar la contraseña al entrar.
+Si `ADMIN_EMAIL` y `ADMIN_PASSWORD` están vacías, no se crea una cuenta de bootstrap. Si se configura una, también debe configurarse la otra; el arranque falla si falta alguna o no existe un rol activo con ID `1`. Con ambas configuradas, la API crea la cuenta y le asigna ese rol salvo que el correo ya exista. Debe cambiar la contraseña al entrar.
 
 `.env.example` define `admin@bancosol.com` con la contraseña `admin`, así que al copiarlo a `.env` esa es la cuenta de desarrollo. Al entrar por primera vez hay que cambiar la contraseña por otra de al menos 8 caracteres.
 
@@ -33,7 +33,9 @@ Para los modos de arranque y la configuración de roles y permisos, incluida la 
 
 ## Cambios de roles y permisos
 
-El código que modifique roles o permisos debe llamar a `PermissionChangeTracker.markChanged()`. Los tokens de acceso anteriores a ese momento reciben 401 y el cliente los renueva.
+Cuando una operación cambia efectivamente las asignaciones de permisos, la API revoca globalmente los tokens de refresco activos dentro de la misma transacción y, después del commit, marca como obsoletos los tokens de acceso anteriores. Esto también cierra la sesión de quien guarda: debe iniciar sesión de nuevo. Las demás sesiones se redirigen a `/login` en su siguiente petición, cuando ya no pueden renovar el token; no reciben una notificación instantánea.
+
+Los cambios solo descriptivos del catálogo no revocan sesiones. Para el comportamiento del guardado en lote, consulta la [guía de roles y permisos](roles-permisos.md#gestion-desde-la-aplicacion) y el [ADR-0025](../adr/0025-revocacion-global-de-sesiones-por-cambios-de-permisos.md).
 
 ## Frontend
 

@@ -24,4 +24,9 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Inte
     @Query("UPDATE RefreshToken token SET token.revokedAt = :now "
             + "WHERE token.userId = :userId AND token.revokedAt IS NULL")
     void revokeAllForUser(@Param("userId") Integer userId, @Param("now") Instant now);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE RefreshToken token SET token.revokedAt = :now "
+            + "WHERE token.revokedAt IS NULL AND (token.expiresAt IS NULL OR token.expiresAt > :now)")
+    void revokeAllActive(@Param("now") Instant now);
 }

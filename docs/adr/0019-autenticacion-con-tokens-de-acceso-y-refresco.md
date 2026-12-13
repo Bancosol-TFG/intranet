@@ -26,15 +26,16 @@ Se adopta la opción 3.
 - **Duración del token de refresco:** 7 días en la intranet, contados desde el último refresco, e indefinida en la PWA. Así, quien ya inició sesión en el móvil sigue dentro al empezar una campaña nueva y se evitan picos de inicios de sesión.
 
 ### Cambios de roles y permisos
-- Redis guarda la fecha de la última modificación de roles o permisos.
+- Redis guarda la fecha del último cambio efectivo en las asignaciones de roles y permisos.
 - Cada petición compara esa fecha con la de creación del token de acceso. Es la única consulta por petición, y no toca la base de datos.
-- Si el token es anterior al cambio, la API responde 401 y el cliente lo refresca, obtiene permisos actualizados y repite la petición.
+- Si el token es anterior al cambio, la API responde 401. El cambio revoca también, en la misma transacción, todos los tokens de refresco activos; por tanto, el cliente no puede renovar la sesión y la persona debe autenticarse de nuevo.
+- Los cambios del catálogo que solo modifican descripciones no invalidan sesiones.
 - Si Redis no responde, la API acepta el token y registra el aviso: una caída de Redis no deja sin servicio a la API, y el token caduca igualmente en 15 minutos.
 
 ### Rotación y revocación
 - Cada refresco genera un token de acceso y un token de refresco nuevos e invalida el anterior.
 - Si se reutiliza un token de refresco ya usado, se revoca toda la sesión.
-- **Se revocan las sesiones** al cerrar sesión, al cambiar la contraseña y cuando un administrador desactiva la cuenta.
+- **Se revocan las sesiones** al cerrar sesión, al cambiar la contraseña, cuando un administrador desactiva la cuenta y cuando cambian efectivamente las asignaciones de permisos.
 
 ### Cuentas
 - Se inicia sesión con el correo electrónico.
@@ -72,7 +73,7 @@ Se adopta la opción 3.
 
 **Negativas:**
 - Las desactivaciones tardan hasta 15 minutos en aplicarse.
-- Cada cambio de roles o permisos obliga a refrescar el token a todos los usuarios activos.
-- Una sesión de la PWA no caduca sola: solo termina al cerrarla, al cambiar la contraseña o al revocarla.
+- Cada cambio efectivo de asignaciones de permisos obliga a todas las personas a autenticarse de nuevo.
+- Una sesión de la PWA no caduca sola: termina al cerrarla, al cambiar la contraseña, al revocarla o al cambiar efectivamente las asignaciones de permisos.
 - Redis pasa a ser un servicio necesario del despliegue.
 - Si dos pestañas refrescan el token a la vez, se puede cerrar la sesión.

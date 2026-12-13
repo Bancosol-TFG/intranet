@@ -1,13 +1,15 @@
 package es.bancosol.api.roles.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import java.nio.charset.StandardCharsets;
-import es.bancosol.api.roles.dto.RolePermissionCatalog;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import es.bancosol.api.roles.dto.RolePermissionCatalog;
 
 class RolePermissionCatalogLoaderTests {
     private final RolePermissionCatalogLoader loader = new RolePermissionCatalogLoader();
@@ -16,10 +18,11 @@ class RolePermissionCatalogLoaderTests {
     void loadsCurrentCatalogFromClasspath() {
         RolePermissionCatalog catalog = loader.load();
 
-        assertThat(catalog.permissions()).hasSize(56);
+        assertThat(catalog.permissions()).hasSize(57);
         assertThat(catalog.roles()).extracting("name")
-                .containsExactly("ADMIN", "COLLABORATOR-MANAGER", "COORDINATOR", "STORE-MANAGER", "VOLUNTEER");
-        assertThat(catalog.permissions()).extracting("name").contains("USER_CREATE", "ROLE_PERMISSION_ASSIGN");
+                .containsExactly("Administrador", "COLLABORATOR-MANAGER", "Coordinador", "GROUP-LEADER", "Voluntario");
+        assertThat(catalog.permissions()).extracting("name")
+                .contains("USER_CREATE", "ROLE_PERMISSION_ASSIGN", "ROLE_PERMISSION_UPDATE");
     }
 
     @Test
@@ -29,14 +32,14 @@ class RolePermissionCatalogLoaderTests {
                 "permissions/roles.yaml", "permissions:\n  - name: ROLE_PERMISSION_ASSIGN\n    description: Asignar permiso\n"
                         + "  - name: USER_CREATE\n    description: Crear usuario\n");
         Resource[] roles = resources(
-                "roles/store-manager.yaml", "name: STORE-MANAGER\npermissions: []\n",
-                "roles/admin.yaml", "name: ADMIN\npermissions:\n  - ROLE_PERMISSION_ASSIGN\n  - USER_CREATE\n");
+                "roles/group-leader.yaml", "name: GROUP-LEADER\npermissions: []\n",
+                "roles/admin.yaml", "name: Administrador\npermissions:\n  - ROLE_PERMISSION_ASSIGN\n  - USER_CREATE\n");
 
         RolePermissionCatalog catalog = loader.load(permissions, roles);
 
         assertThat(catalog.permissions()).extracting("name")
                 .containsExactly("ROLE_PERMISSION_ASSIGN", "USER_CREATE", "ZONE_READ");
-        assertThat(catalog.roles()).extracting("name").containsExactly("ADMIN", "STORE-MANAGER");
+        assertThat(catalog.roles()).extracting("name").containsExactly("Administrador", "GROUP-LEADER");
         assertThat(catalog.roles().get(1).permissions()).isEmpty();
         assertThat(catalog.roles().get(0).permissions().getFirst().source().describe())
                 .contains("roles/admin.yaml:3 [permissions[0]]");
@@ -48,7 +51,7 @@ class RolePermissionCatalogLoaderTests {
     void rejectsInvalidYamlAndReportsFile() {
         assertThatThrownBy(() -> load(
                 "permissions/broken.yaml", "permissions:\n  - name: ZONE_READ\n    description: [bad\n",
-                "roles/admin.yaml", "name: ADMIN\npermissions: []\n"))
+                "roles/admin.yaml", "name: Administrador\npermissions: []\n"))
                 .isInstanceOf(CatalogValidationException.class)
                 .hasMessageContaining("YAML inválido")
                 .hasMessageContaining("permissions/broken.yaml:4 [$]");
@@ -59,7 +62,7 @@ class RolePermissionCatalogLoaderTests {
         assertThatThrownBy(() -> load(
                 "permissions/duplicate-key.yaml",
                 "permissions:\n  - name: ZONE_READ\n    name: ZONE_LIST\n    description: Leer zona\n",
-                "roles/admin.yaml", "name: ADMIN\npermissions: []\n"))
+                "roles/admin.yaml", "name: Administrador\npermissions: []\n"))
                 .isInstanceOf(CatalogValidationException.class)
                 .hasMessageContaining("clave YAML duplicada 'name'")
                 .hasMessageContaining("duplicate-key.yaml:3")
@@ -70,14 +73,14 @@ class RolePermissionCatalogLoaderTests {
     void rejectsInvalidPermissionFormatAndEmptyRequiredValues() {
         assertThatThrownBy(() -> load(
                 "permissions/invalid-name.yaml", "permissions:\n  - name: Zone_READ\n    description: Leer zona\n",
-                "roles/admin.yaml", "name: ADMIN\npermissions: []\n"))
+                "roles/admin.yaml", "name: Administrador\npermissions: []\n"))
                 .isInstanceOf(CatalogValidationException.class)
                 .hasMessageContaining("formato RECURSO_OPERACIÓN")
                 .hasMessageContaining("invalid-name.yaml:2 [permissions[0].name]");
 
         assertThatThrownBy(() -> load(
                 "permissions/empty-description.yaml", "permissions:\n  - name: ZONE_READ\n    description: '  '\n",
-                "roles/admin.yaml", "name: ADMIN\npermissions: []\n"))
+                "roles/admin.yaml", "name: Administrador\npermissions: []\n"))
                 .isInstanceOf(CatalogValidationException.class)
                 .hasMessageContaining("descripción del permiso no puede estar vacío")
                 .hasMessageContaining("empty-description.yaml:3 [permissions[0].description]");
@@ -88,22 +91,22 @@ class RolePermissionCatalogLoaderTests {
         assertThatThrownBy(() -> loader.load(
                 resources("permissions/a.yaml", "permissions:\n  - name: ZONE_READ\n    description: Leer\n",
                         "permissions/b.yaml", "permissions:\n  - name: ZONE_READ\n    description: Leer\n"),
-                resources("roles/admin.yaml", "name: ADMIN\npermissions: []\n")))
+                resources("roles/admin.yaml", "name: Administrador\npermissions: []\n")))
                 .isInstanceOf(CatalogValidationException.class)
                 .hasMessageContaining("permiso 'ZONE_READ' está duplicado")
                 .hasMessageContaining("permissions/b.yaml:2 [permissions[0].name]");
 
         assertThatThrownBy(() -> loader.load(
                 resources("permissions/a.yaml", "permissions:\n  - name: ZONE_READ\n    description: Leer\n"),
-                resources("roles/a.yaml", "name: ADMIN\npermissions: []\n",
-                        "roles/b.yaml", "name: ADMIN\npermissions: []\n")))
+                resources("roles/a.yaml", "name: Administrador\npermissions: []\n",
+                        "roles/b.yaml", "name: Administrador\npermissions: []\n")))
                 .isInstanceOf(CatalogValidationException.class)
-                .hasMessageContaining("rol 'ADMIN' está duplicado")
+                .hasMessageContaining("rol 'Administrador' está duplicado")
                 .hasMessageContaining("roles/b.yaml:1 [name]");
 
         assertThatThrownBy(() -> load(
                 "permissions/a.yaml", "permissions:\n  - name: ZONE_READ\n    description: Leer\n",
-                "roles/admin.yaml", "name: ADMIN\npermissions:\n  - ZONE_READ\n  - ZONE_READ\n"))
+                "roles/admin.yaml", "name: Administrador\npermissions:\n  - ZONE_READ\n  - ZONE_READ\n"))
                 .isInstanceOf(CatalogValidationException.class)
                 .hasMessageContaining("está asignado más de una vez")
                 .hasMessageContaining("roles/admin.yaml:4 [permissions[1]]");
@@ -113,21 +116,21 @@ class RolePermissionCatalogLoaderTests {
     void rejectsUnknownReferencesMissingFieldsInvalidTypesAndEmptyCatalogs() {
         assertThatThrownBy(() -> load(
                 "permissions/a.yaml", "permissions:\n  - name: ZONE_READ\n    description: Leer\n",
-                "roles/admin.yaml", "name: ADMIN\npermissions:\n  - UNKNOWN_READ\n"))
+                "roles/admin.yaml", "name: Administrador\npermissions:\n  - UNKNOWN_READ\n"))
                 .isInstanceOf(CatalogValidationException.class)
                 .hasMessageContaining("no existe en el catálogo global")
                 .hasMessageContaining("roles/admin.yaml:3 [permissions[0]]");
 
         assertThatThrownBy(() -> load(
                 "permissions/missing-field.yaml", "permissions:\n  - name: ZONE_READ\n",
-                "roles/admin.yaml", "name: ADMIN\npermissions: []\n"))
+                "roles/admin.yaml", "name: Administrador\npermissions: []\n"))
                 .isInstanceOf(CatalogValidationException.class)
                 .hasMessageContaining("falta el campo obligatorio 'description'")
                 .hasMessageContaining("missing-field.yaml:2 [permissions[0].description]");
 
         assertThatThrownBy(() -> load(
                 "permissions/a.yaml", "permissions:\n  - name: ZONE_READ\n    description: Leer\n",
-                "roles/admin.yaml", "name: ADMIN\npermissions: invalid\n"))
+                "roles/admin.yaml", "name: Administrador\npermissions: invalid\n"))
                 .isInstanceOf(CatalogValidationException.class)
                 .hasMessageContaining("permissions debe ser una lista")
                 .hasMessageContaining("roles/admin.yaml:2 [permissions]");
@@ -139,7 +142,7 @@ class RolePermissionCatalogLoaderTests {
                 .hasMessageContaining("nombre del rol no puede estar vacío")
                 .hasMessageContaining("roles/empty-name.yaml:1 [name]");
 
-        assertThatThrownBy(() -> loader.load(new Resource[0], resources("roles/admin.yaml", "name: ADMIN\npermissions: []\n")))
+        assertThatThrownBy(() -> loader.load(new Resource[0], resources("roles/admin.yaml", "name: Administrador\npermissions: []\n")))
                 .isInstanceOf(CatalogValidationException.class)
                 .hasMessageContaining("catálogo global de permisos está vacío");
 

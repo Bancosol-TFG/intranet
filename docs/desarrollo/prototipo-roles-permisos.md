@@ -1,9 +1,9 @@
 # Gestión de roles y permisos
 
-La gestión de roles y permisos está integrada en la aplicación principal, en la ruta `/roles`. Inicia sesión y abre «Roles y permisos» en la navegación. La vista permite crear roles y consultar, asignar o retirar los permisos del catálogo. Solo se cargan los primeros 100 roles, ordenados por nombre.
+La gestión de roles y permisos está integrada en la aplicación principal, en la ruta `/roles`. Inicia sesión y abre «Roles y permisos» en la navegación. La vista muestra todos los roles, ordenados por nombre y cargados por páginas, y permite crear roles y consultar, asignar o retirar permisos del catálogo.
 
-La API comprueba cada operación: `ROLE_LIST`, `ROLE_CREATE`, `PERMISSION_LIST`, `ROLE_PERMISSION_LIST`, `ROLE_PERMISSION_ASSIGN` y `ROLE_PERMISSION_REVOKE`. Una respuesta 403 indica que la sesión no tiene el permiso necesario. La renovación y el cierre de sesión caducada utilizan el cliente compartido.
+El acceso a la pantalla y cada operación dependen de permisos específicos; si falta un permiso de consulta, la interfaz informa qué parte no está disponible. Consulta la [guía de roles y permisos](roles-permisos.md) para conocer los permisos por endpoint, el alta sin permisos iniciales, las confirmaciones y la respuesta de la API. Esta página resume la pantalla y no sustituye a la guía.
 
-La carga inicial de `IF_EMPTY` y cada sincronización `FORCE` leen desde YAML el catálogo de roles y permisos; `ADMIN` incluye los permisos declarados en `admin.yaml`. La migración actual no siembra ese catálogo. La cuenta inicial se crea al configurar `ADMIN_EMAIL` y `ADMIN_PASSWORD`, sin credenciales predeterminadas. Consulta [Roles y permisos](roles-permisos.md) para el catálogo y [autenticación](autenticacion.md) para el inicio de sesión y la configuración.
+La carga inicial de `IF_EMPTY` y cada sincronización `FORCE` leen desde YAML el catálogo de roles y permisos; `Administrador` incluye los permisos declarados en `admin.yaml`. La migración actual no siembra ese catálogo. Consulta la [guía del catálogo](roles-permisos.md#archivos-yaml) para los modos de sincronización y [autenticación](autenticacion.md) para el inicio de sesión y la cuenta inicial.
 
-Desde `frontend/`, ejecuta `pnpm check`, `pnpm test` y `pnpm build`. Comprueba también el flujo con una sesión autorizada y otra sin permisos.
+La pantalla no muestra el acceso en la navegación a quienes carecen de `ROLE_LIST`; al abrir la ruta directamente, presenta un mensaje de acceso denegado. Para el resto de permisos, las acciones y secciones disponibles dependen de las autorizaciones de la sesión.

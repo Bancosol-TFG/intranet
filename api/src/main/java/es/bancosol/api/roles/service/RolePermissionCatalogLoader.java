@@ -33,7 +33,7 @@ public class RolePermissionCatalogLoader {
     private static final String PERMISSION_LOCATION = "classpath*:security/permissions/*.yaml";
     private static final String ROLE_LOCATION = "classpath*:security/roles/*.yaml";
     private static final Set<String> PERMISSION_FIELDS = Set.of("name", "description");
-    private static final Set<String> ROLE_FIELDS = Set.of("name", "permissions");
+    private static final Set<String> ROLE_FIELDS = Set.of("name", "description", "permissions");
 
     private final ResourcePatternResolver resourcePatternResolver;
     private final RolePermissionCatalogValidator catalogValidator = new RolePermissionCatalogValidator();
@@ -107,6 +107,10 @@ public class RolePermissionCatalogLoader {
         Node nameNode = requireField(resource, root, roleFields, "name", "name");
         Node permissionsNode = requireField(resource, root, roleFields, "permissions", "permissions");
         String name = requireNonEmptyString(resource, nameNode, "name", "El nombre del rol");
+        Node descriptionNode = roleFields.get("description");
+        String description = descriptionNode == null
+                ? null
+                : requireNonEmptyString(resource, descriptionNode, "description", "La descripción del rol");
         SequenceNode permissionsSequence = requireSequence(permissionsNode, source(resource, permissionsNode, "permissions"),
                 "permissions debe ser una lista.");
         List<CatalogPermissionReference> permissions = new ArrayList<>();
@@ -118,7 +122,8 @@ public class RolePermissionCatalogLoader {
                     "La referencia de permiso");
             permissions.add(new CatalogPermissionReference(permissionName, source(resource, permissionNode, permissionKey)));
         }
-        return new CatalogRole(name, List.copyOf(permissions), source(resource, nameNode, "name"));
+        return new CatalogRole(name, description, List.copyOf(permissions), source(resource, nameNode, "name"),
+                descriptionNode == null ? null : source(resource, descriptionNode, "description"));
     }
 
     private Node parseYaml(Resource resource) {

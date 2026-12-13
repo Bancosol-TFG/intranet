@@ -32,4 +32,9 @@ public class PostgresRefreshTokenStore implements RefreshTokenStore {
     public void revokeAllForUser(Integer userId, Instant now) {
         repository.revokeAllForUser(userId, now);
     }
+
+    @Override
+    public void revokeAllActive(Instant now) {
+        repository.revokeAllActive(now);
+    }
 }

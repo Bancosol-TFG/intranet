@@ -1,6 +1,10 @@
 package es.bancosol.api.roles.service;
 
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.Set;
 import es.bancosol.api.auth.service.PermissionChangeTracker;
+import es.bancosol.api.auth.service.RefreshTokenStore;
 import es.bancosol.api.roles.dto.RolePermissionCatalog;
 import es.bancosol.api.roles.repository.RolePermissionCatalogRepository;
 import lombok.RequiredArgsConstructor;
@@ -11,8 +15,6 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Component
 @RequiredArgsConstructor
@@ -28,6 +30,7 @@ public class PermissionCatalogSynchronizer implements ApplicationRunner {
     private final RolePermissionCatalogDatabaseChecker databaseChecker;
     private final RolePermissionCatalogChecker catalogChecker;
     private final PermissionChangeTracker permissionChangeTracker;
+    private final RefreshTokenStore refreshTokenStore;
     private final RolePermissionCatalogLoader catalogLoader = new RolePermissionCatalogLoader();
 
     @Value("${roles-and-permission-sync}")
@@ -44,56 +47,53 @@ public class PermissionCatalogSynchronizer implements ApplicationRunner {
 
         catalogRepository.acquireAdvisoryLock();
         RolePermissionCatalog catalog = catalogLoader.load();
-        boolean catalogChanged = switch (syncMode) {
+        if (CHECK.equals(syncMode)) {
+            checkCatalog(catalog);
+            return;
+        }
+
+        Set<RolePermissionCatalogRepository.ActiveRolePermissionAssignment> assignmentsBefore =
+                new HashSet<>(catalogRepository.findActiveRolePermissionAssignments());
+        switch (syncMode) {
             case IF_EMPTY -> synchronizeIfEmpty(catalog);
             case FORCE -> synchronizeForce(catalog);
-            case CHECK -> checkCatalog(catalog);
             default -> throw invalidMode();
-        };
+        }
 
-        if (catalogChanged) {
-            invalidateTokensAfterCommit();
+        Set<RolePermissionCatalogRepository.ActiveRolePermissionAssignment> assignmentsAfter =
+                new HashSet<>(catalogRepository.findActiveRolePermissionAssignments());
+        if (!assignmentsBefore.equals(assignmentsAfter)) {
+            refreshTokenStore.revokeAllActive(Instant.now());
+            permissionChangeTracker.markChangedAfterCommit();
         }
     }
 
-    private boolean synchronizeIfEmpty(RolePermissionCatalog catalog) {
+    private void synchronizeIfEmpty(RolePermissionCatalog catalog) {
         if (catalogRepository.isInitialized()) {
             databaseChecker.checkPermissions(catalog);
             catalogChecker.checkCatalog(catalog);
-            return false;
+            return;
         }
 
-        boolean changed = catalogRepository.initializeCatalog(catalog);
+        catalogRepository.initializeCatalog(catalog);
         databaseChecker.checkPermissions(catalog);
         databaseChecker.checkRoles(catalog);
         catalogChecker.checkCatalog(catalog);
         catalogRepository.markInitialized();
-        return changed;
     }
 
-    private boolean synchronizeForce(RolePermissionCatalog catalog) {
-        boolean changed = catalogRepository.reconcileCatalog(catalog);
+    private void synchronizeForce(RolePermissionCatalog catalog) {
+        catalogRepository.reconcileCatalog(catalog);
         databaseChecker.checkPermissions(catalog);
         databaseChecker.checkRoles(catalog);
         catalogChecker.checkCatalog(catalog);
         catalogRepository.markInitialized();
-        return changed;
     }
 
-    private boolean checkCatalog(RolePermissionCatalog catalog) {
+    private void checkCatalog(RolePermissionCatalog catalog) {
         databaseChecker.checkPermissions(catalog);
         databaseChecker.checkRoles(catalog);
         catalogChecker.checkCatalog(catalog);
-        return false;
-    }
-
-    private void invalidateTokensAfterCommit() {
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                permissionChangeTracker.markChanged();
-            }
-        });
     }
 
     private void validateMode() {

@@ -11,3 +11,5 @@ permissions:
     description: Asignar permisos a un rol
   - name: ROLE_PERMISSION_REVOKE
     description: Retirar permisos de un rol
+  - name: ROLE_PERMISSION_UPDATE
+    description: Actualizar en lote los permisos de roles

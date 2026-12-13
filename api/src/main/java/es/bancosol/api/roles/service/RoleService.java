@@ -1,5 +1,7 @@
 package es.bancosol.api.roles.service;
 
+import java.util.Map;
+import java.util.stream.Collectors;
 import es.bancosol.api.roles.dto.RoleRequest;
 import es.bancosol.api.roles.dto.RoleResponse;
 import es.bancosol.api.roles.entity.Role;
@@ -20,7 +22,17 @@ public class RoleService {
     private final RoleRepository roleRepository;
 
     public Page<RoleResponse> list(Pageable pageable) {
-        return roleRepository.findAll(pageable).map(RoleResponse::from);
+        Page<Role> roles = roleRepository.findAll(pageable);
+        if (roles.isEmpty()) {
+            return roles.map(role -> RoleResponse.from(role, 0));
+        }
+
+        Map<Integer, Long> userCounts = roleRepository.countActiveUsersByRoleIds(
+                        roles.getContent().stream().map(Role::getId).toList())
+                .stream()
+                .collect(Collectors.toMap(RoleRepository.ActiveUserCount::getRoleId,
+                        RoleRepository.ActiveUserCount::getUserCount));
+        return roles.map(role -> RoleResponse.from(role, userCounts.getOrDefault(role.getId(), 0L)));
     }
 
     @Transactional
@@ -31,7 +43,8 @@ public class RoleService {
         }
 
         try {
-            return RoleResponse.from(roleRepository.saveAndFlush(new Role(name)));
+            String description = request.description() == null ? null : request.description().trim();
+            return RoleResponse.from(roleRepository.saveAndFlush(new Role(name, description)), 0);
         } catch (DataIntegrityViolationException exception) {
             throw duplicateRoleName(exception);
         }
