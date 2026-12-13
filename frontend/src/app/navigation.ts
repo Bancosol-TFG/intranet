@@ -27,6 +27,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Colaboradores", icon: Building2, group: "Catálogo" },
   { label: "Zonas", icon: Map, group: "Catálogo" },
   { label: "Localidades", icon: MapPin, group: "Catálogo" },
+  { label: "Tipos de campaña", icon: Flag, group: "Catálogo", to: "/campaign-types" },
   { label: "Campañas", icon: Calendar, group: "Administración" },
   { label: "Solicitudes", icon: FileText, group: "Administración" },
   { label: "Usuarios", icon: Users, group: "Administración" },
