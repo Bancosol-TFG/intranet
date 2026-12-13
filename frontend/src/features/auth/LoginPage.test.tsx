@@ -1,6 +1,6 @@
+import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routeTree } from "../../routeTree.gen";
 import { clearSession, getCurrentUser } from "../../shared/api/session";
@@ -18,7 +18,7 @@ function sessionPayload(mustChangePassword: boolean) {
       email: "admin@bancosol.com",
       firstName: "María",
       surname: "García",
-      roles: ["ADMIN"],
+      roles: ["Administrador"],
       permissions: ["USER_CREATE"],
       mustChangePassword,
     },

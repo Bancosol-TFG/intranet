@@ -10,10 +10,19 @@ type CardProps = {
   actions?: ReactNode;
   padded?: boolean;
   className?: string;
+  contentClassName?: string;
   children: ReactNode;
 };
 
-export function Card({ title, subtitle, actions, padded, className, children }: CardProps) {
+export function Card({
+  title,
+  subtitle,
+  actions,
+  padded,
+  className,
+  contentClassName,
+  children,
+}: CardProps) {
   return (
     <section className={cx(CARD_CLASSES, className)}>
       {title && (
@@ -25,7 +34,7 @@ export function Card({ title, subtitle, actions, padded, className, children }: 
           {actions}
         </header>
       )}
-      <div className={cx(padded && "@container p-5")}>{children}</div>
+      <div className={cx(padded && "@container p-5", contentClassName)}>{children}</div>
     </section>
   );
 }

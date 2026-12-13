@@ -31,7 +31,7 @@ function pageResponse(items: CampaignType[], page = 0, size = 10, totalElements 
   };
 }
 
-function authenticateWith(permissions: string[], role = "ADMIN") {
+function authenticateWith(permissions: string[], role = "Administrador") {
   startSession({
     accessToken: "jwt-token",
     expiresIn: 900,
@@ -219,7 +219,7 @@ describe("CampaignTypesPage", () => {
   });
 
   it("muestra la vista en solo lectura cuando el rol solo tiene permiso de listado", async () => {
-    authenticateWith(["CAMPAIGN_TYPE_LIST"], "COORDINATOR");
+    authenticateWith(["CAMPAIGN_TYPE_LIST"], "Coordinador");
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       jsonResponse(200, pageResponse([{ id: 1, name: "Gran Recogida" }])),
     );

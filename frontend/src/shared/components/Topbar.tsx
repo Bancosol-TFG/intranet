@@ -86,7 +86,7 @@ export function Topbar(props: TopbarProps) {
   const currentView = crumbs[crumbs.length - 1];
   return (
     <>
-      <header className="sticky top-0 z-10 flex h-15 items-center gap-2.5 border-b border-line bg-canvas/85 px-6 backdrop-blur-sm">
+      <header className="flex h-15 shrink-0 items-center gap-2.5 border-b border-line bg-canvas/85 px-6 backdrop-blur-sm">
         <nav aria-label="Migas de pan" className="flex flex-1 gap-2 text-fg-3">
           {crumbs.map((crumb, index) =>
             index === crumbs.length - 1 ? (

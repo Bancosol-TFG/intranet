@@ -323,8 +323,8 @@ describe("RolesPage actions", () => {
     fireEvent.click(revokeCheckbox);
     expect(grantCheckbox).toBeChecked();
     expect(revokeCheckbox).not.toBeChecked();
-    expect(grantCheckbox.closest('[role="cell"]')).toHaveClass("bg-brand-50");
-    expect(revokeCheckbox.closest('[role="cell"]')).toHaveClass("bg-brand-50");
+    expect(grantCheckbox.closest("td")).toHaveClass("bg-brand-50");
+    expect(revokeCheckbox.closest("td")).toHaveClass("bg-brand-50");
 
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     fireEvent.click(
@@ -373,8 +373,8 @@ describe("RolesPage actions", () => {
       name: "Confirmar cambios de permisos",
     });
     expect(
-      within(dialog).getByText("Se modificarán 2 roles y 3 permisos en total."),
-    ).toBeInTheDocument();
+      within(dialog).queryByText(/Se modificarán .* roles? y .* permisos? en total/),
+    ).toBeNull();
     expect(
       within(dialog).getByText(/se revocarán las sesiones de todos los usuarios/i),
     ).toBeInTheDocument();

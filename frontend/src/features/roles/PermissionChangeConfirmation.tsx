@@ -27,10 +27,6 @@ export function PermissionChangeConfirmation({
   onClose,
 }: PermissionChangeConfirmationProps) {
   const [acknowledged, setAcknowledged] = useState(false);
-  const permissionChangeCount = changes.reduce(
-    (total, change) => total + change.assignments.length + change.revocations.length,
-    0,
-  );
 
   function closeDialog() {
     setAcknowledged(false);
@@ -70,10 +66,6 @@ export function PermissionChangeConfirmation({
         </p>
       ) : (
         <div className="space-y-4 text-sm">
-          <p className="text-fg-2">
-            Se modificarán {changes.length} {changes.length === 1 ? "rol" : "roles"} y{" "}
-            {permissionChangeCount} {permissionChangeCount === 1 ? "permiso" : "permisos"} en total.
-          </p>
           <div className="max-h-48 space-y-3 overflow-y-auto">
             {changes.map((change) => (
               <section key={change.roleId}>

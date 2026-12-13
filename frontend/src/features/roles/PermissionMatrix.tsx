@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError } from "../../shared/api/client";
 import { clearSession } from "../../shared/api/session";
 import { Button } from "../../shared/components/Button";
 import { Card } from "../../shared/components/Card";
-import { Checkbox } from "../../shared/components/Choice";
 import { EmptyState } from "../../shared/components/EmptyState";
 import { useToast } from "../../shared/components/toastContext";
 import { PermissionChangeConfirmation } from "./PermissionChangeConfirmation";
@@ -72,6 +71,39 @@ function isAdmin(role: Role) {
   return role.id === ADMIN_ROLE_ID;
 }
 
+const PermissionMatrixCell = memo(function PermissionMatrixCell({
+  role,
+  permission,
+  assigned,
+  originalAssigned,
+  disabled,
+  onToggle,
+}: {
+  role: Role;
+  permission: Permission;
+  assigned: boolean;
+  originalAssigned: boolean;
+  disabled: boolean;
+  onToggle: (role: Role, permission: Permission, checked: boolean) => void;
+}) {
+  const changed = assigned !== originalAssigned;
+
+  return (
+    <td
+      className={`h-9 min-w-32 border-b border-line px-2 py-1.5 text-center align-middle ${changed ? "bg-brand-50" : ""}`}
+    >
+      <input
+        type="checkbox"
+        checked={assigned}
+        disabled={disabled}
+        aria-label={`${permission.description} para ${role.name}`}
+        className="mx-auto block size-4.5 cursor-pointer accent-brand focus-visible:ring-3 focus-visible:ring-brand-50 disabled:cursor-not-allowed disabled:opacity-50"
+        onChange={(event) => onToggle(role, permission, event.target.checked)}
+      />
+    </td>
+  );
+});
+
 export function PermissionMatrix({
   roles,
   permissions,
@@ -85,10 +117,12 @@ export function PermissionMatrix({
   const [draft, setDraft] = useState<RoleDraft | null>(null);
   const [confirmationMode, setConfirmationMode] = useState<"save" | "discard" | null>(null);
   const [saveError, setSaveError] = useState("");
-  const headerScrollRef = useRef<HTMLDivElement>(null);
-  const bodyScrollRef = useRef<HTMLDivElement>(null);
   const updatePermissions = useUpdateRolePermissions();
   const showToast = useToast();
+  const orderedRoles = useMemo(
+    () => [...roles].sort((first, second) => first.id - second.id),
+    [roles],
+  );
   const reportQuery = useCallback((roleId: number, state: RolePermissionsState) => {
     setRoleQueries((current) => {
       const previous = current[roleId];
@@ -105,50 +139,55 @@ export function PermissionMatrix({
     });
   }, []);
 
-  const queries = roles.map((role) => roleQueries[role.id]);
+  const queries = orderedRoles.map((role) => roleQueries[role.id]);
+  const originalPermissionIdsByRole = useMemo(
+    () =>
+      new Map(
+        orderedRoles.map((role) => [
+          role.id,
+          new Set((roleQueries[role.id]?.data ?? []).map(({ id }) => id)),
+        ]),
+      ),
+    [orderedRoles, roleQueries],
+  );
   const failedQuery =
     queries.find(
       (query) => query?.isError && query.error instanceof ApiError && query.error.status === 403,
     ) ?? queries.find((query) => query?.isError);
   const forbidden = failedQuery?.error instanceof ApiError && failedQuery.error.status === 403;
   const loading = queries.some((query) => !query || query.isPending);
-  const roleChanges: RolePermissionChange[] = draft
-    ? roles.flatMap((role) => {
-        if (isAdmin(role)) return [];
-        const originalIds = draft.originalPermissionIds.get(role.id) ?? new Set<number>();
-        const permissionIds = draft.permissionIds.get(role.id) ?? new Set<number>();
-        const assignments = permissions.filter(
-          (permission) => !originalIds.has(permission.id) && permissionIds.has(permission.id),
-        );
-        const revocations = permissions.filter(
-          (permission) => originalIds.has(permission.id) && !permissionIds.has(permission.id),
-        );
-        if (assignments.length === 0 && revocations.length === 0) return [];
-        return [
-          {
-            roleId: role.id,
-            roleName: role.name,
-            permissionIds: [...permissionIds].sort((first, second) => first - second),
-            assignments,
-            revocations,
-          },
-        ];
-      })
-    : [];
-  const permissionChangeCount = roleChanges.reduce(
-    (total, change) => total + change.assignments.length + change.revocations.length,
-    0,
+  const roleChanges = useMemo<RolePermissionChange[]>(
+    () =>
+      draft
+        ? orderedRoles.flatMap((role) => {
+            if (isAdmin(role)) return [];
+            const originalIds = draft.originalPermissionIds.get(role.id) ?? new Set<number>();
+            const permissionIds = draft.permissionIds.get(role.id) ?? new Set<number>();
+            const assignments = permissions.filter(
+              (permission) => !originalIds.has(permission.id) && permissionIds.has(permission.id),
+            );
+            const revocations = permissions.filter(
+              (permission) => originalIds.has(permission.id) && !permissionIds.has(permission.id),
+            );
+            if (assignments.length === 0 && revocations.length === 0) return [];
+            return [
+              {
+                roleId: role.id,
+                roleName: role.name,
+                permissionIds: [...permissionIds].sort((first, second) => first - second),
+                assignments,
+                revocations,
+              },
+            ];
+          })
+        : [],
+    [draft, orderedRoles, permissions],
   );
   const hasChanges = roleChanges.length > 0;
   const isSaving = updatePermissions.isPending;
 
   function startEditing() {
-    const originalPermissionIds = new Map(
-      roles.map((role) => [
-        role.id,
-        new Set((roleQueries[role.id]?.data ?? []).map(({ id }) => id)),
-      ]),
-    );
+    const originalPermissionIds = new Map(originalPermissionIdsByRole);
     const permissionIds = new Map(
       [...originalPermissionIds].map(([roleId, ids]) => [roleId, new Set(ids)]),
     );
@@ -166,18 +205,21 @@ export function PermissionMatrix({
     setConfirmationMode(null);
   }
 
-  function togglePermission(role: Role, permission: Permission, checked: boolean) {
-    if (!draft || isAdmin(role)) return;
-    setDraft((current) => {
-      if (!current) return current;
-      const permissionIds = new Map(current.permissionIds);
-      const rolePermissionIds = new Set(permissionIds.get(role.id) ?? []);
-      if (checked) rolePermissionIds.add(permission.id);
-      else rolePermissionIds.delete(permission.id);
-      permissionIds.set(role.id, rolePermissionIds);
-      return { ...current, permissionIds };
-    });
-  }
+  const togglePermission = useCallback(
+    (role: Role, permission: Permission, checked: boolean) => {
+      if (isAdmin(role)) return;
+      setDraft((current) => {
+        if (!current) return current;
+        const permissionIds = new Map(current.permissionIds);
+        const rolePermissionIds = new Set(permissionIds.get(role.id) ?? []);
+        if (checked) rolePermissionIds.add(permission.id);
+        else rolePermissionIds.delete(permission.id);
+        permissionIds.set(role.id, rolePermissionIds);
+        return { ...current, permissionIds };
+      });
+    },
+    [],
+  );
 
   async function saveChanges() {
     if (!draft || !hasChanges) return;
@@ -204,9 +246,6 @@ export function PermissionMatrix({
   }
 
   const confirmationOpen = confirmationMode !== null;
-  const matrixColumnsStyle = {
-    gridTemplateColumns: `fit-content(33cqw) repeat(${roles.length}, minmax(8rem, 1fr)) minmax(0, 1fr)`,
-  };
 
   return (
     <Card
@@ -244,9 +283,9 @@ export function PermissionMatrix({
       <div
         role="region"
         aria-label="Matriz desplazable de permisos"
-        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+        className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden [contain:paint]"
       >
-        {roles.map((role) => (
+        {orderedRoles.map((role) => (
           <RolePermissionsQuery key={role.id} role={role} onChange={reportQuery} />
         ))}
 
@@ -256,18 +295,6 @@ export function PermissionMatrix({
             className="m-4 shrink-0 rounded-control bg-danger-bg px-3 py-2 text-sm text-danger"
           >
             {saveError}
-          </p>
-        )}
-
-        {draft && (
-          <p className="shrink-0 px-5 pt-4 text-sm text-fg-2" aria-live="polite">
-            {hasChanges
-              ? `Se modificarán ${roleChanges.length} ${
-                  roleChanges.length === 1 ? "rol" : "roles"
-                } y ${permissionChangeCount} ${
-                  permissionChangeCount === 1 ? "permiso" : "permisos"
-                }.`
-              : "No hay cambios pendientes."}
           </p>
         )}
 
@@ -305,106 +332,72 @@ export function PermissionMatrix({
           </div>
         ) : (
           <div
-            role="table"
-            aria-label="Matriz de permisos por rol"
-            aria-colcount={roles.length + 1}
-            aria-rowcount={permissions.length + 1}
-            className="flex min-h-0 min-w-0 flex-1 flex-col"
+            className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain [scrollbar-gutter:stable]"
+            tabIndex={0}
           >
-            <div
-              role="rowgroup"
-              className="shrink-0 min-w-0 overflow-x-auto overflow-y-hidden border-b border-line bg-surface-2 pr-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-              onScroll={(event) => {
-                const body = bodyScrollRef.current;
-                if (body && body.scrollLeft !== event.currentTarget.scrollLeft) {
-                  body.scrollLeft = event.currentTarget.scrollLeft;
-                }
-              }}
-              ref={headerScrollRef}
+            <table
+              aria-label="Matriz de permisos por rol"
+              aria-colcount={orderedRoles.length + 1}
+              aria-rowcount={permissions.length + 1}
+              className="w-max min-w-full table-fixed border-separate border-spacing-0"
             >
-              <div role="row" className="grid w-max min-w-full" style={matrixColumnsStyle}>
-                <div
-                  role="columnheader"
-                  className="sticky left-0 z-20 min-w-0 bg-surface-2 py-2 pr-[5px] pl-4 font-semibold"
-                >
-                  <div
-                    aria-hidden="true"
-                    className="invisible h-0 w-max overflow-hidden whitespace-nowrap text-sm font-medium"
-                  >
-                    {permissions.map((permission) => (
-                      <span key={permission.id} className="block">
-                        {permission.description}
-                      </span>
-                    ))}
-                  </div>
-                  <span className="absolute top-1/2 left-4 -translate-y-1/2">Permiso</span>
-                </div>
-                {roles.map((role) => (
-                  <div
-                    key={role.id}
-                    role="columnheader"
-                    className="min-w-0 bg-surface-2 px-2 py-2 text-center font-semibold"
-                  >
-                    <span className="mx-auto block max-w-32 break-words">{role.name}</span>
-                  </div>
+              <colgroup>
+                <col style={{ width: "min(33cqw, 18rem)" }} />
+                {orderedRoles.map((role) => (
+                  <col key={role.id} style={{ width: "8rem" }} />
                 ))}
-                <div aria-hidden="true" />
-              </div>
-            </div>
-            <div
-              role="rowgroup"
-              className="grid min-h-0 min-w-0 flex-1 content-start overflow-auto overscroll-contain [scrollbar-gutter:stable]"
-              style={matrixColumnsStyle}
-              tabIndex={0}
-              onScroll={(event) => {
-                const header = headerScrollRef.current;
-                if (header && header.scrollLeft !== event.currentTarget.scrollLeft) {
-                  header.scrollLeft = event.currentTarget.scrollLeft;
-                }
-              }}
-              ref={bodyScrollRef}
-            >
-              {permissions.map((permission) => (
-                <div
-                  key={permission.id}
-                  role="row"
-                  className="col-span-full grid grid-cols-subgrid"
-                >
-                  <div
-                    role="rowheader"
-                    className="sticky left-0 z-10 min-w-0 border-b border-line bg-surface py-1.5 pr-[5px] pl-4 font-medium"
+              </colgroup>
+              <thead>
+                <tr>
+                  <th
+                    scope="col"
+                    className="sticky top-0 left-0 z-30 min-w-0 border-b border-line bg-surface-2 py-2 pr-[5px] pl-4 text-left font-semibold"
                   >
-                    {permission.description}
-                  </div>
-                  {roles.map((role) => {
-                    const originalAssigned = Boolean(
-                      roleQueries[role.id]?.data?.some(
-                        (assignedPermission) => assignedPermission.id === permission.id,
-                      ),
-                    );
-                    const assigned = draft
-                      ? (draft.permissionIds.get(role.id)?.has(permission.id) ?? false)
-                      : originalAssigned;
-                    const changed = Boolean(draft) && assigned !== originalAssigned;
-                    const disabled = !draft || isAdmin(role) || !canUpdate || isSaving;
-                    return (
-                      <div
-                        key={role.id}
-                        role="cell"
-                        className={`grid min-w-0 min-h-9 place-items-center border-b border-line px-2 py-1.5 text-center ${changed ? "bg-brand-50" : ""}`}
-                      >
-                        <Checkbox
-                          checked={assigned}
+                    Permiso
+                  </th>
+                  {orderedRoles.map((role) => (
+                    <th
+                      key={role.id}
+                      scope="col"
+                      className="sticky top-0 z-20 min-w-32 border-b border-line bg-surface-2 px-2 py-2 text-center font-semibold"
+                    >
+                      <span className="mx-auto block max-w-32 break-words">{role.name}</span>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {permissions.map((permission) => (
+                  <tr key={permission.id}>
+                    <th
+                      scope="row"
+                      className="sticky left-0 z-10 min-w-0 max-w-[33cqw] border-b border-line bg-surface py-1.5 pr-[5px] pl-4 text-left font-medium"
+                    >
+                      {permission.description}
+                    </th>
+                    {orderedRoles.map((role) => {
+                      const originalAssigned =
+                        originalPermissionIdsByRole.get(role.id)?.has(permission.id) ?? false;
+                      const assigned = draft
+                        ? (draft.permissionIds.get(role.id)?.has(permission.id) ?? false)
+                        : originalAssigned;
+                      const disabled = !draft || isAdmin(role) || !canUpdate || isSaving;
+                      return (
+                        <PermissionMatrixCell
+                          key={role.id}
+                          role={role}
+                          permission={permission}
+                          assigned={assigned}
+                          originalAssigned={originalAssigned}
                           disabled={disabled}
-                          ariaLabel={`${permission.description} para ${role.name}`}
-                          onChange={(checked) => togglePermission(role, permission, checked)}
+                          onToggle={togglePermission}
                         />
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </div>

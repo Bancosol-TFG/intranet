@@ -10,7 +10,7 @@ function userCountLabel(userCount: number) {
 
 export function RoleSummaryCards({ roles }: { roles: Role[] }) {
   return (
-    <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+    <div className="mb-5 grid shrink-0 gap-2 sm:grid-cols-2 xl:grid-cols-3">
       {roles.map((role) => (
         <Card key={role.id} className="min-w-0" padded>
           <div className="flex min-h-27 flex-col">
