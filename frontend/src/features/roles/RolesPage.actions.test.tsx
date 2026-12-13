@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { PropsWithChildren } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clearSession, startSession } from "../../shared/api/session";
+import { routeTree } from "../../routeTree.gen";
+import { clearSession, getCurrentUser, startSession } from "../../shared/api/session";
 import { RolesPage } from "./RolesPage";
 import type { Role } from "./rolesTypes";
 
@@ -18,12 +20,18 @@ const VOLUNTEER_ROLE = {
   description: "Voluntariado",
   userCount: 2,
 };
+const COORDINATOR_ROLE = {
+  id: 3,
+  name: "COORDINATOR",
+  description: "Coordinación",
+  userCount: 1,
+};
 const PERMISSIONS = [
   { id: 10, name: "USER_CREATE", description: "Crear usuarios" },
   { id: 11, name: "USER_LIST", description: "Consultar usuarios" },
 ];
 const READ_PERMISSIONS = ["ROLE_LIST", "PERMISSION_LIST", "ROLE_PERMISSION_LIST"];
-const EDIT_PERMISSIONS = [...READ_PERMISSIONS, "ROLE_PERMISSION_ASSIGN", "ROLE_PERMISSION_REVOKE"];
+const EDIT_PERMISSIONS = [...READ_PERMISSIONS, "ROLE_PERMISSION_UPDATE"];
 const ALL_PERMISSIONS = [...EDIT_PERMISSIONS, "ROLE_CREATE"];
 
 function jsonResponse(status: number, body?: unknown) {
@@ -53,24 +61,33 @@ function authenticateWith(permissions: string[]) {
   });
 }
 
-function renderRolesPage() {
+function renderRolesPage(withRouter = false) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
+  const router = withRouter
+    ? createRouter({
+        routeTree,
+        history: createMemoryHistory({ initialEntries: ["/roles"] }),
+      })
+    : null;
   function Wrapper({ children }: PropsWithChildren) {
     return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
   }
-  return render(<RolesPage />, { wrapper: Wrapper });
+  return {
+    ...render(router ? <RouterProvider router={router} /> : <RolesPage />, { wrapper: Wrapper }),
+    router,
+  };
 }
 
 function createRoleMatrixFetch({
-  initialRoles = [ADMIN_ROLE, VOLUNTEER_ROLE],
-  initialAssignments = { 1: [10, 11], 2: [11] } as Record<number, number[]>,
-  failRevoke = false,
+  initialRoles = [ADMIN_ROLE, VOLUNTEER_ROLE, COORDINATOR_ROLE],
+  initialAssignments = { 1: [10, 11], 2: [11], 3: [10] } as Record<number, number[]>,
+  failBatch = false,
 }: {
   initialRoles?: Role[];
   initialAssignments?: Record<number, number[]>;
-  failRevoke?: boolean;
+  failBatch?: boolean;
 } = {}) {
   let roles = [...initialRoles];
   const assignments = new Map(
@@ -88,6 +105,14 @@ function createRoleMatrixFetch({
     if (url.pathname === "/permissions" && method === "GET") {
       return jsonResponse(200, PERMISSIONS);
     }
+    if (url.pathname === "/roles/permissions" && method === "PUT") {
+      if (failBatch) return jsonResponse(500);
+      const payload = JSON.parse(String(init?.body)) as {
+        roles: { roleId: number; permissionIds: number[] }[];
+      };
+      for (const role of payload.roles) assignments.set(role.roleId, role.permissionIds);
+      return jsonResponse(204);
+    }
     const permissionsMatch = url.pathname.match(/^\/roles\/(\d+)\/permissions$/);
     if (permissionsMatch && method === "GET") {
       const permissionIds = assignments.get(Number(permissionsMatch[1])) ?? [];
@@ -95,23 +120,6 @@ function createRoleMatrixFetch({
         200,
         PERMISSIONS.filter((permission) => permissionIds.includes(permission.id)),
       );
-    }
-    const assignmentMatch = url.pathname.match(/^\/roles\/(\d+)\/permissions\/(\d+)$/);
-    if (assignmentMatch && method === "PUT") {
-      const roleId = Number(assignmentMatch[1]);
-      const permissionId = Number(assignmentMatch[2]);
-      assignments.set(roleId, [...(assignments.get(roleId) ?? []), permissionId]);
-      return jsonResponse(204);
-    }
-    if (assignmentMatch && method === "DELETE") {
-      if (failRevoke) return jsonResponse(500);
-      const roleId = Number(assignmentMatch[1]);
-      const permissionId = Number(assignmentMatch[2]);
-      assignments.set(
-        roleId,
-        (assignments.get(roleId) ?? []).filter((id) => id !== permissionId),
-      );
-      return jsonResponse(204);
     }
     if (url.pathname === "/roles" && method === "POST") {
       const body = JSON.parse(String(init?.body)) as { name: string; description: string | null };
@@ -139,15 +147,8 @@ function getWriteCalls(fetchMock: ReturnType<typeof vi.spyOn>) {
 
 async function enterPermissionEdit() {
   fireEvent.click(await screen.findByRole("button", { name: "Editar" }));
-  const dialog = await screen.findByRole("dialog", { name: "Editar permisos del rol" });
-  expect(within(dialog).getByRole("button", { name: "Continuar" })).toBeDisabled();
-  fireEvent.click(
-    within(dialog).getByRole("checkbox", {
-      name: "Sé lo que estoy haciendo y entiendo el impacto",
-    }),
-  );
-  fireEvent.click(within(dialog).getByRole("button", { name: "Continuar" }));
-  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  expect(await screen.findByRole("button", { name: "Cancelar" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Guardar" })).toBeInTheDocument();
 }
 
 afterEach(() => {
@@ -259,22 +260,42 @@ describe("RolesPage actions", () => {
     expect(getWriteCalls(fetchMock)).toHaveLength(0);
   });
 
-  it("requires acknowledgment before editing and lets the user cancel without API writes", async () => {
+  it("shows one matrix edit button and confirms before discarding without API writes", async () => {
     authenticateWith(EDIT_PERMISSIONS);
     const fetchMock = createRoleMatrixFetch();
     renderRolesPage();
-    await screen.findByRole("table", { name: "Matriz de permisos por rol" });
+    const matrix = await screen.findByRole("table", { name: "Matriz de permisos por rol" });
+    expect(screen.getAllByRole("button", { name: "Editar" })).toHaveLength(1);
+    expect(
+      within(screen.getByRole("columnheader", { name: "ADMIN" })).queryByRole("button"),
+    ).toBeNull();
+    await enterPermissionEdit();
+    fireEvent.click(
+      within(matrix).getByRole("checkbox", { name: "Crear usuarios para VOLUNTEER" }),
+    );
 
-    const volunteerHeader = screen.getByRole("columnheader", { name: /VOLUNTEER/ });
-    fireEvent.click(within(volunteerHeader).getByRole("button", { name: "Editar" }));
-    const dialog = await screen.findByRole("dialog", { name: "Editar permisos del rol" });
-    expect(within(dialog).getByRole("button", { name: "Continuar" })).toBeDisabled();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    const dialog = await screen.findByRole("dialog", { name: "Descartar borrador" });
+    expect(within(dialog).getByRole("button", { name: "Descartar cambios" })).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Seguir editando" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      within(matrix).getByRole("checkbox", { name: "Crear usuarios para VOLUNTEER" }),
+    ).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog", { name: "Descartar borrador" })).getByRole(
+        "button",
+        { name: "Descartar cambios" },
+      ),
+    );
+    expect(
+      within(matrix).getByRole("checkbox", { name: "Crear usuarios para VOLUNTEER" }),
+    ).not.toBeChecked();
     expect(getWriteCalls(fetchMock)).toHaveLength(0);
   });
 
-  it("keeps an editable draft, highlights changed cells, and never enables ADMIN", async () => {
+  it("keeps a full-matrix draft, highlights changes, and never enables ADMIN", async () => {
     authenticateWith(EDIT_PERMISSIONS);
     const fetchMock = createRoleMatrixFetch();
     renderRolesPage();
@@ -290,7 +311,7 @@ describe("RolesPage actions", () => {
     expect(
       within(screen.getByRole("columnheader", { name: "ADMIN" })).queryByRole("button"),
     ).toBeNull();
-    expect(within(matrix).getByRole("button", { name: "Editando" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Editar" })).not.toBeInTheDocument();
 
     const grantCheckbox = within(matrix).getByRole("checkbox", {
       name: "Crear usuarios para VOLUNTEER",
@@ -305,39 +326,35 @@ describe("RolesPage actions", () => {
     expect(grantCheckbox.closest("td")).toHaveClass("bg-brand-50");
     expect(revokeCheckbox.closest("td")).toHaveClass("bg-brand-50");
 
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar cambios" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog", { name: "Descartar borrador" })).getByRole(
+        "button",
+        { name: "Descartar cambios" },
+      ),
+    );
     expect(grantCheckbox).not.toBeChecked();
     expect(revokeCheckbox).toBeChecked();
     expect(getWriteCalls(fetchMock)).toHaveLength(0);
   });
 
-  it("limits draft changes to the available mutation permission without trapping the draft", async () => {
-    authenticateWith([...READ_PERMISSIONS, "ROLE_PERMISSION_ASSIGN"]);
+  it("does not enable matrix editing without ROLE_PERMISSION_UPDATE", async () => {
+    authenticateWith(READ_PERMISSIONS);
     const fetchMock = createRoleMatrixFetch();
     renderRolesPage();
     await screen.findByRole("table", { name: "Matriz de permisos por rol" });
-    await enterPermissionEdit();
-
+    expect(screen.queryByRole("button", { name: "Editar" })).not.toBeInTheDocument();
     const matrix = screen.getByRole("table", { name: "Matriz de permisos por rol" });
-    const grantCheckbox = within(matrix).getByRole("checkbox", {
-      name: "Crear usuarios para VOLUNTEER",
-    });
-    const revokeCheckbox = within(matrix).getByRole("checkbox", {
-      name: "Consultar usuarios para VOLUNTEER",
-    });
-    expect(revokeCheckbox).toBeDisabled();
-    fireEvent.click(grantCheckbox);
-    expect(grantCheckbox).toBeChecked();
-    expect(grantCheckbox).not.toBeDisabled();
-    fireEvent.click(grantCheckbox);
-    expect(grantCheckbox).not.toBeChecked();
+    expect(
+      within(matrix).getByRole("checkbox", { name: "Crear usuarios para VOLUNTEER" }),
+    ).toBeDisabled();
     expect(getWriteCalls(fetchMock)).toHaveLength(0);
   });
 
-  it("shows a second confirmation and sends only changed PUT and DELETE requests", async () => {
+  it("requires session-impact acknowledgment and saves several roles in one request", async () => {
     authenticateWith(EDIT_PERMISSIONS);
     const fetchMock = createRoleMatrixFetch();
-    renderRolesPage();
+    const { router } = renderRolesPage(true);
     await screen.findByRole("table", { name: "Matriz de permisos por rol" });
     await enterPermissionEdit();
     const matrix = screen.getByRole("table", { name: "Matriz de permisos por rol" });
@@ -347,39 +364,69 @@ describe("RolesPage actions", () => {
     fireEvent.click(
       within(matrix).getByRole("checkbox", { name: "Consultar usuarios para VOLUNTEER" }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    fireEvent.click(
+      within(matrix).getByRole("checkbox", { name: "Crear usuarios para COORDINATOR" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
 
     const dialog = await screen.findByRole("dialog", {
       name: "Confirmar cambios de permisos",
     });
-    expect(within(dialog).getByText("Se asignarán (1)")).toBeInTheDocument();
-    expect(within(dialog).getByText("Se revocarán (1)")).toBeInTheDocument();
-    expect(getWriteCalls(fetchMock)).toHaveLength(0);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar y guardar" }));
-
-    await waitFor(() => expect(getWriteCalls(fetchMock)).toHaveLength(2));
     expect(
-      getWriteCalls(fetchMock).map(([input, init]) => [
-        new URL(String(input)).pathname,
-        init?.method,
-      ]),
-    ).toEqual([
-      ["/roles/2/permissions/10", "PUT"],
-      ["/roles/2/permissions/11", "DELETE"],
-    ]);
-    await waitFor(() => {
-      expect(
-        within(screen.getByRole("table", { name: "Matriz de permisos por rol" })).getByRole(
-          "checkbox",
-          { name: "Crear usuarios para VOLUNTEER" },
-        ),
-      ).toBeChecked();
+      within(dialog).getByText("Se modificarán 2 roles y 3 permisos en total."),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/se revocarán las sesiones de todos los usuarios/i),
+    ).toBeInTheDocument();
+    const acknowledge = within(dialog).getByRole("checkbox", {
+      name: "Entiendo y acepto que se cerrarán todas las sesiones.",
     });
+    const confirmButton = within(dialog).getByRole("button", { name: "Confirmar y guardar" });
+    expect(acknowledge).not.toBeChecked();
+    expect(confirmButton).toBeDisabled();
+    expect(getWriteCalls(fetchMock)).toHaveLength(0);
+    fireEvent.click(acknowledge);
+    expect(confirmButton).toBeEnabled();
+    fireEvent.click(confirmButton);
+
+    await waitFor(() => expect(getWriteCalls(fetchMock)).toHaveLength(1));
+    const [input, init] = getWriteCalls(fetchMock)[0];
+    expect(new URL(String(input)).pathname).toBe("/roles/permissions");
+    expect(init?.method).toBe("PUT");
+    expect(JSON.parse(String(init?.body))).toEqual({
+      roles: [
+        { roleId: 2, permissionIds: [10] },
+        { roleId: 3, permissionIds: [] },
+      ],
+    });
+    expect(getCurrentUser()).toBeNull();
+    expect(await screen.findByRole("heading", { name: "Iniciar sesión" })).toBeInTheDocument();
+    expect(screen.getByText(/Se actualizaron los permisos de 2 roles/)).toBeInTheDocument();
+    await waitFor(() => expect(router?.state.location.pathname).toBe("/login"));
   });
 
-  it("refreshes the matrix and explains that some changes may have applied after a partial failure", async () => {
+  it("does not send a request when the full-matrix draft has no changes", async () => {
     authenticateWith(EDIT_PERMISSIONS);
-    const fetchMock = createRoleMatrixFetch({ failRevoke: true });
+    const fetchMock = createRoleMatrixFetch();
+    renderRolesPage();
+    await screen.findByRole("table", { name: "Matriz de permisos por rol" });
+    await enterPermissionEdit();
+
+    expect(screen.getByRole("button", { name: "Guardar" })).toBeDisabled();
+    expect(getWriteCalls(fetchMock)).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog", { name: "Descartar borrador" })).getByRole(
+        "button",
+        { name: "Descartar cambios" },
+      ),
+    );
+    expect(getWriteCalls(fetchMock)).toHaveLength(0);
+  });
+
+  it("keeps the draft available after a failed atomic batch request", async () => {
+    authenticateWith(EDIT_PERMISSIONS);
+    const fetchMock = createRoleMatrixFetch({ failBatch: true });
     renderRolesPage();
     await screen.findByRole("table", { name: "Matriz de permisos por rol" });
     await enterPermissionEdit();
@@ -387,23 +434,21 @@ describe("RolesPage actions", () => {
     fireEvent.click(
       within(matrix).getByRole("checkbox", { name: "Crear usuarios para VOLUNTEER" }),
     );
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    const dialog = await screen.findByRole("dialog", { name: "Confirmar cambios de permisos" });
     fireEvent.click(
-      within(matrix).getByRole("checkbox", { name: "Consultar usuarios para VOLUNTEER" }),
+      within(dialog).getByRole("checkbox", {
+        name: "Entiendo y acepto que se cerrarán todas las sesiones.",
+      }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
-    fireEvent.click(
-      within(
-        await screen.findByRole("dialog", { name: "Confirmar cambios de permisos" }),
-      ).getByRole("button", { name: "Confirmar y guardar" }),
-    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar y guardar" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Algunos permisos podrían haberse aplicado",
+      "No se ha podido completar la operación.",
     );
-    const volunteerCheckbox = within(
-      screen.getByRole("table", { name: "Matriz de permisos por rol" }),
-    ).getByRole("checkbox", { name: "Crear usuarios para VOLUNTEER" });
-    expect(volunteerCheckbox).toBeChecked();
-    expect(getWriteCalls(fetchMock).map(([, init]) => init?.method)).toEqual(["PUT", "DELETE"]);
+    expect(
+      within(matrix).getByRole("checkbox", { name: "Crear usuarios para VOLUNTEER" }),
+    ).toBeChecked();
+    expect(getWriteCalls(fetchMock)).toHaveLength(1);
   });
 });

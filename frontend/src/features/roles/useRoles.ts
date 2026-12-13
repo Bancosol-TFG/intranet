@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { rolesApi } from "./rolesApi";
+import { rolesApi, type RolePermissionsUpdatePayload } from "./rolesApi";
 import type { RolePayload } from "./rolesTypes";
 
 export const rolesQueryKeys = {
@@ -61,5 +61,11 @@ export function useRevokeRolePermission() {
     mutationFn: ({ roleId, permissionId }: RolePermissionVariables) =>
       rolesApi.revokePermission(roleId, permissionId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: rolesQueryKeys.all }),
+  });
+}
+
+export function useUpdateRolePermissions() {
+  return useMutation({
+    mutationFn: (payload: RolePermissionsUpdatePayload) => rolesApi.updatePermissions(payload),
   });
 }

@@ -15,8 +15,7 @@ const ROLE_LIST_PERMISSION = "ROLE_LIST";
 const ROLE_CREATE_PERMISSION = "ROLE_CREATE";
 const PERMISSION_LIST_PERMISSION = "PERMISSION_LIST";
 const ROLE_PERMISSION_LIST_PERMISSION = "ROLE_PERMISSION_LIST";
-const ROLE_PERMISSION_ASSIGN_PERMISSION = "ROLE_PERMISSION_ASSIGN";
-const ROLE_PERMISSION_REVOKE_PERMISSION = "ROLE_PERMISSION_REVOKE";
+const ROLE_PERMISSION_UPDATE_PERMISSION = "ROLE_PERMISSION_UPDATE";
 
 function ErrorState({
   error,
@@ -195,8 +194,7 @@ export function RolesPage() {
         <PermissionMatrix
           roles={roles}
           permissions={permissionCatalogQuery.data}
-          canAssign={permissions.has(ROLE_PERMISSION_ASSIGN_PERMISSION)}
-          canRevoke={permissions.has(ROLE_PERMISSION_REVOKE_PERMISSION)}
+          canUpdate={permissions.has(ROLE_PERMISSION_UPDATE_PERMISSION)}
         />
       )}
     </>

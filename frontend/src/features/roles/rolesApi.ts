@@ -3,8 +3,16 @@ import type { Permission, Role, RolePayload, RolesListParams } from "./rolesType
 
 const ROLES_PATH = "/roles";
 const PERMISSIONS_PATH = "/permissions";
+const ROLE_PERMISSIONS_PATH = `${ROLES_PATH}/permissions`;
 const PAGE_SIZE = 100;
 const DEFAULT_SORT = "name,asc";
+
+export type RolePermissionsUpdatePayload = {
+  roles: {
+    roleId: number;
+    permissionIds: number[];
+  }[];
+};
 
 function buildListPath(params: RolesListParams): string {
   const searchParams = new URLSearchParams();
@@ -55,6 +63,13 @@ export const rolesApi = {
   revokePermission(roleId: number, permissionId: number): Promise<void> {
     return request<void>(`${ROLES_PATH}/${roleId}/permissions/${permissionId}`, {
       method: "DELETE",
+    });
+  },
+
+  updatePermissions(payload: RolePermissionsUpdatePayload): Promise<void> {
+    return request<void>(ROLE_PERMISSIONS_PATH, {
+      method: "PUT",
+      body: JSON.stringify(payload),
     });
   },
 };

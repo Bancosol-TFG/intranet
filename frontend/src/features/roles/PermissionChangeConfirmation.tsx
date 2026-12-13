@@ -4,14 +4,17 @@ import { Checkbox } from "../../shared/components/Choice";
 import { Modal } from "../../shared/components/Overlay";
 import type { Permission } from "./rolesTypes";
 
-const EDIT_ACKNOWLEDGMENT = "Sé lo que estoy haciendo y entiendo el impacto";
+type RolePermissionChange = {
+  roleId: number;
+  roleName: string;
+  assignments: Permission[];
+  revocations: Permission[];
+};
 
 type PermissionChangeConfirmationProps = {
   open: boolean;
-  mode: "edit" | "save";
-  roleName: string;
-  assignments?: Permission[];
-  revocations?: Permission[];
+  mode: "save" | "discard";
+  changes: RolePermissionChange[];
   onConfirm: () => void;
   onClose: () => void;
 };
@@ -19,13 +22,15 @@ type PermissionChangeConfirmationProps = {
 export function PermissionChangeConfirmation({
   open,
   mode,
-  roleName,
-  assignments = [],
-  revocations = [],
+  changes,
   onConfirm,
   onClose,
 }: PermissionChangeConfirmationProps) {
   const [acknowledged, setAcknowledged] = useState(false);
+  const permissionChangeCount = changes.reduce(
+    (total, change) => total + change.assignments.length + change.revocations.length,
+    0,
+  );
 
   function closeDialog() {
     setAcknowledged(false);
@@ -33,7 +38,7 @@ export function PermissionChangeConfirmation({
   }
 
   function confirm() {
-    if (mode === "edit" && !acknowledged) return;
+    if (mode === "save" && !acknowledged) return;
     setAcknowledged(false);
     onConfirm();
   }
@@ -41,51 +46,74 @@ export function PermissionChangeConfirmation({
   return (
     <Modal
       open={open}
-      title={mode === "edit" ? "Editar permisos del rol" : "Confirmar cambios de permisos"}
+      title={mode === "save" ? "Confirmar cambios de permisos" : "Descartar borrador"}
       onClose={closeDialog}
       footer={
         <>
-          <Button onClick={closeDialog}>Cancelar</Button>
-          <Button variant="primary" disabled={mode === "edit" && !acknowledged} onClick={confirm}>
-            {mode === "edit" ? "Continuar" : "Confirmar y guardar"}
+          <Button onClick={closeDialog}>
+            {mode === "save" ? "Volver a la matriz" : "Seguir editando"}
+          </Button>
+          <Button
+            variant={mode === "save" ? "primary" : "danger-solid"}
+            disabled={mode === "save" && !acknowledged}
+            onClick={confirm}
+          >
+            {mode === "save" ? "Confirmar y guardar" : "Descartar cambios"}
           </Button>
         </>
       }
     >
-      {mode === "edit" ? (
-        <div className="space-y-4">
-          <p className="text-sm text-fg-2">
-            El cambio afectará a todas las personas con el rol <strong>{roleName}</strong>. Puede
-            conceder acceso a datos y operaciones o bloquear funciones.
-          </p>
-          <Checkbox checked={acknowledged} onChange={setAcknowledged} label={EDIT_ACKNOWLEDGMENT} />
-        </div>
+      {mode === "discard" ? (
+        <p className="text-sm text-fg-2">
+          Se descartarán todos los cambios del borrador de la matriz. Esta acción no modifica los
+          permisos guardados.
+        </p>
       ) : (
         <div className="space-y-4 text-sm">
           <p className="text-fg-2">
-            Revisa las asignaciones y revocaciones que se aplicarán al rol{" "}
-            <strong>{roleName}</strong>.
+            Se modificarán {changes.length} {changes.length === 1 ? "rol" : "roles"} y{" "}
+            {permissionChangeCount} {permissionChangeCount === 1 ? "permiso" : "permisos"} en total.
           </p>
-          {assignments.length > 0 && (
-            <div>
-              <h3 className="font-semibold text-ok">Se asignarán ({assignments.length})</h3>
-              <ul className="mt-1 list-inside list-disc text-fg-2">
-                {assignments.map((permission) => (
-                  <li key={permission.id}>{permission.description}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {revocations.length > 0 && (
-            <div>
-              <h3 className="font-semibold text-danger">Se revocarán ({revocations.length})</h3>
-              <ul className="mt-1 list-inside list-disc text-fg-2">
-                {revocations.map((permission) => (
-                  <li key={permission.id}>{permission.description}</li>
-                ))}
-              </ul>
-            </div>
-          )}
+          <div className="max-h-48 space-y-3 overflow-y-auto">
+            {changes.map((change) => (
+              <section key={change.roleId}>
+                <h3 className="font-semibold">{change.roleName}</h3>
+                {change.assignments.length > 0 && (
+                  <div className="mt-1">
+                    <h4 className="font-medium text-ok">
+                      Se asignarán ({change.assignments.length})
+                    </h4>
+                    <ul className="list-inside list-disc text-fg-2">
+                      {change.assignments.map((permission) => (
+                        <li key={permission.id}>{permission.description}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {change.revocations.length > 0 && (
+                  <div className="mt-1">
+                    <h4 className="font-medium text-danger">
+                      Se revocarán ({change.revocations.length})
+                    </h4>
+                    <ul className="list-inside list-disc text-fg-2">
+                      {change.revocations.map((permission) => (
+                        <li key={permission.id}>{permission.description}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </section>
+            ))}
+          </div>
+          <p className="rounded-control bg-warn-bg px-3 py-2 text-warn">
+            Al guardar, se revocarán las sesiones de todos los usuarios. Todos tendrán que iniciar
+            sesión de nuevo.
+          </p>
+          <Checkbox
+            checked={acknowledged}
+            onChange={setAcknowledged}
+            label="Entiendo y acepto que se cerrarán todas las sesiones."
+          />
         </div>
       )}
     </Modal>
