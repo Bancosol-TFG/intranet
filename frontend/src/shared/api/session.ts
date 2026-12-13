@@ -16,6 +16,20 @@ export type AuthResponse = {
 
 let accessToken: string | null = null;
 let currentUser: CurrentUser | null = null;
+const sessionListeners = new Set<() => void>();
+
+function notifySessionListeners() {
+  for (const listener of sessionListeners) {
+    listener();
+  }
+}
+
+export function subscribeSession(listener: () => void) {
+  sessionListeners.add(listener);
+  return () => {
+    sessionListeners.delete(listener);
+  };
+}
 
 export function getAccessToken() {
   return accessToken;
@@ -28,9 +42,11 @@ export function getCurrentUser() {
 export function startSession(session: AuthResponse) {
   accessToken = session.accessToken;
   currentUser = session.user;
+  notifySessionListeners();
 }
 
 export function clearSession() {
   accessToken = null;
   currentUser = null;
+  notifySessionListeners();
 }
