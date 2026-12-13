@@ -205,21 +205,18 @@ export function PermissionMatrix({
     setConfirmationMode(null);
   }
 
-  const togglePermission = useCallback(
-    (role: Role, permission: Permission, checked: boolean) => {
-      if (isAdmin(role)) return;
-      setDraft((current) => {
-        if (!current) return current;
-        const permissionIds = new Map(current.permissionIds);
-        const rolePermissionIds = new Set(permissionIds.get(role.id) ?? []);
-        if (checked) rolePermissionIds.add(permission.id);
-        else rolePermissionIds.delete(permission.id);
-        permissionIds.set(role.id, rolePermissionIds);
-        return { ...current, permissionIds };
-      });
-    },
-    [],
-  );
+  const togglePermission = useCallback((role: Role, permission: Permission, checked: boolean) => {
+    if (isAdmin(role)) return;
+    setDraft((current) => {
+      if (!current) return current;
+      const permissionIds = new Map(current.permissionIds);
+      const rolePermissionIds = new Set(permissionIds.get(role.id) ?? []);
+      if (checked) rolePermissionIds.add(permission.id);
+      else rolePermissionIds.delete(permission.id);
+      permissionIds.set(role.id, rolePermissionIds);
+      return { ...current, permissionIds };
+    });
+  }, []);
 
   async function saveChanges() {
     if (!draft || !hasChanges) return;
