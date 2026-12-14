@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, request } from "./client";
-import { clearSession, getCurrentUser } from "./session";
+import { ApiError, request, subscribeForbidden } from "./client";
+import { clearSession, getCurrentUser, startSession } from "./session";
 
 const SESSION = {
   accessToken: "new-token",
@@ -35,6 +35,77 @@ describe("API client", () => {
   it("handles a successful response with no content", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 204 }));
     await expect(request<void>("/example", { method: "DELETE" })).resolves.toBeUndefined();
+  });
+
+  it("parses normalized 403 ProblemDetail, logs diagnostic info and notifies listeners", async () => {
+    startSession({
+      ...SESSION,
+      user: { ...SESSION.user, roles: ["COORDINATOR"] },
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const listener = vi.fn();
+    const unsubscribe = subscribeForbidden(listener);
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse(403, {
+          status: 403,
+          code: "MISSING_PERMISSION",
+          requiredPermission: "CAMPAIGN_TYPE_CREATE",
+        }),
+      ),
+    );
+
+    try {
+      await expect(request("/campaign-types", { method: "POST" })).rejects.toMatchObject({
+        name: "ApiError",
+        status: 403,
+        code: "MISSING_PERMISSION",
+        requiredPermission: "CAMPAIGN_TYPE_CREATE",
+        message: "No tienes permiso para realizar esta acción (CAMPAIGN_TYPE_CREATE).",
+      } satisfies Partial<ApiError>);
+
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.stringContaining("403 Forbidden"),
+        expect.objectContaining({
+          method: "POST",
+          path: "/campaign-types",
+          code: "MISSING_PERMISSION",
+          requiredPermission: "CAMPAIGN_TYPE_CREATE",
+          roles: ["COORDINATOR"],
+        }),
+      );
+      expect(listener).toHaveBeenCalledWith(
+        expect.objectContaining({
+          method: "POST",
+          path: "/campaign-types",
+          code: "MISSING_PERMISSION",
+          requiredPermission: "CAMPAIGN_TYPE_CREATE",
+        }),
+      );
+    } finally {
+      unsubscribe();
+      clearSession();
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("handles an empty 403 response without crashing", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse(403)));
+
+    try {
+      await expect(request("/zones")).rejects.toMatchObject({
+        name: "ApiError",
+        status: 403,
+        code: undefined,
+        requiredPermission: undefined,
+        message: "No tienes permisos para realizar esta acción.",
+      } satisfies Partial<ApiError>);
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });
 
