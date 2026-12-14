@@ -1,16 +1,21 @@
 package es.bancosol.api.common.config;
 
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import es.bancosol.api.auth.service.AccessTokenService;
 import es.bancosol.api.auth.service.PermissionChangeTracker;
+import es.bancosol.api.common.exception.AuthorizationExceptionHandler;
 import es.bancosol.api.common.security.PublicEndpointRequestMatcher;
 import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.security.authentication.AuthenticationTrustResolver;
 import org.springframework.security.authentication.AuthenticationTrustResolverImpl;
 import org.springframework.security.authorization.AuthorizationDecision;
@@ -37,23 +42,28 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
+import tools.jackson.databind.ObjectMapper;
 
 @Configuration
 public class SecurityConfig {
     private static final String HMAC_ALGORITHM = "HmacSHA256";
     private static final String[] API_DOCUMENTATION_PATHS = {"/v3/api-docs/**", "/swagger-ui/**"};
+    private static final String ACCESS_DENIED_DETAIL = "Access denied.";
 
     private final AuthenticationTrustResolver trustResolver = new AuthenticationTrustResolverImpl();
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http,
-                                            PublicEndpointRequestMatcher publicEndpointRequestMatcher) throws Exception {
+                                            PublicEndpointRequestMatcher publicEndpointRequestMatcher,
+                                            ObjectMapper objectMapper) throws Exception {
         return http.cors(Customizer.withDefaults())
                 .csrf(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .oauth2ResourceServer(server -> server.jwt(jwt -> jwt.jwtAuthenticationConverter(authenticationConverter())))
+                .exceptionHandling(exceptions -> exceptions.accessDeniedHandler(accessDeniedHandler(objectMapper)))
                 .authorizeHttpRequests(requests -> requests
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(API_DOCUMENTATION_PATHS).permitAll()
@@ -100,6 +110,17 @@ public class SecurityConfig {
         JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
         converter.setJwtGrantedAuthoritiesConverter(authoritiesConverter);
         return converter;
+    }
+
+    private AccessDeniedHandler accessDeniedHandler(ObjectMapper objectMapper) {
+        return (request, response, accessDeniedException) -> {
+            ProblemDetail problemDetail = AuthorizationExceptionHandler.forbiddenProblem(
+                    ACCESS_DENIED_DETAIL, AuthorizationExceptionHandler.ACCESS_DENIED_CODE, null);
+            problemDetail.setInstance(URI.create(request.getRequestURI()));
+            response.setStatus(HttpStatus.FORBIDDEN.value());
+            response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+            objectMapper.writeValue(response.getOutputStream(), problemDetail);
+        };
     }
 
     private boolean isReady(Authentication authentication) {
