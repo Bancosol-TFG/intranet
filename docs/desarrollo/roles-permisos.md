@@ -107,3 +107,31 @@ Las siguientes situaciones generan advertencias, no detienen el arranque:
 - Un permiso activo en PostgreSQL que no esté asignado a ningún rol activo.
 
 Investiga si son permisos sin uso o asignaciones incompletas. En `OFF`, el chequeo de endpoints y las advertencias de base de datos siguen activos aunque la comparación global del catálogo esté desactivada.
+
+## Respuesta 403 normalizada
+
+Cuando una petición autenticada falla una comprobación de `@RequiresPermission`, la API responde HTTP `403` con `application/problem+json` ([ADR-0026](../adr/0026-respuesta-403-normalizada-y-permisos-en-frontend.md)):
+
+```json
+{
+  "type": "about:blank",
+  "title": "Forbidden",
+  "status": 403,
+  "detail": "Missing required permission: CAMPAIGN_TYPE_CREATE.",
+  "instance": "/campaign-types",
+  "code": "MISSING_PERMISSION",
+  "requiredPermission": "CAMPAIGN_TYPE_CREATE"
+}
+```
+
+Otros rechazos `403` de filtro (como cuentas con contraseña temporal pendiente fuera de `/auth/**`) devuelven el mismo formato con `code: "ACCESS_DENIED"` y sin `requiredPermission`. Las peticiones sin autenticar siguen respondiendo HTTP `401`.
+
+## Permisos en el frontend
+
+La interfaz evalúa siempre `user.permissions` y nunca nombres de rol (ni siquiera `ADMIN`). Las piezas compartidas son:
+
+- `frontend/src/shared/permissions/permissions.ts`: catálogo tipado `PERMISSIONS`, tipo `PermissionRequirement` (permiso único, `{ anyOf: [...] }` para OR y `{ allOf: [...] }` para AND) y funciones puras `matchesPermission` y `filterByPermissions`.
+- `frontend/src/shared/permissions/usePermissions.ts`: hook `usePermissions()` con `has`, `hasAny`, `hasAll` y `matches`.
+- `frontend/src/shared/components/Can.tsx`: componente declarativo para ocultar o sustituir (`fallback`) botones, bloques o secciones.
+- `frontend/src/app/navigation.ts` y `frontend/src/app/AppLayout.tsx`: cada pestaña implementada declara su `access` (normalmente `{ anyOf: [...] }` con los permisos usados en esa pantalla). Las secciones que queden vacías desaparecen de la barra lateral incluido su título, `Ctrl+K` aplica el mismo filtro y el acceso directo por URL sin permisos muestra `EmptyState` sin lanzar peticiones.
+- `frontend/src/shared/api/client.ts`: ante cualquier HTTP `403`, registra en `console.error` la petición, el `requiredPermission` y los roles actuales, y muestra un aviso global de error (`Toast` con tono `danger`) con el código del permiso denegado, sin llamar a `/permissions`.
