@@ -49,6 +49,9 @@ Bancosol intranet, developed as a final degree project (TFG). The repository con
 - Always build screens with the shared components in `frontend/src/shared/components/` first.
 - If no shared component fits, look for an existing one that can cover the case with a small, generic extension.
 - If none exists, decide whether the element will repeat across several screens or features. If it will, create it in `shared/components/` as a generic component. If it will not, implement it directly in the feature that uses it.
+- Evaluate UI permissions strictly against `user.permissions` using `frontend/src/shared/permissions/` (`PERMISSIONS`, `usePermissions`, `filterByPermissions`) and `frontend/src/shared/components/Can.tsx`; never check role names (including `ADMIN`) to show or hide interface elements.
+- When implementing a screen in `frontend/src/app/navigation.ts`, declare its `access` requirement (usually `{ anyOf: [...] }` listing all permissions used inside that screen) unless the screen is open to every authenticated user. Do not add `access` to unimplemented placeholder entries until their feature is implemented. Empty sidebar sections hide automatically, `Ctrl+K` mirrors the same filter, and `AppLayout` guards direct URL access.
+- Do not call `/permissions` to resolve descriptions on HTTP `403` errors (not every role has `PERMISSION_LIST`); `frontend/src/shared/api/client.ts` already parses `requiredPermission`, logs diagnostic details, and triggers a global error toast (see ADR-0026).
 
 ## Modules
 
