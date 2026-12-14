@@ -2,6 +2,7 @@ import { Check, ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } from "lucide-r
 import { useState, type FormEvent } from "react";
 import { ApiError } from "../../shared/api/client";
 import { Button } from "../../shared/components/Button";
+import { Can } from "../../shared/components/Can";
 import { Card } from "../../shared/components/Card";
 import { DataTable, DataToolbar, type Column } from "../../shared/components/DataTable";
 import { EmptyState } from "../../shared/components/EmptyState";
@@ -9,7 +10,8 @@ import { Field, SearchInput, TextInput } from "../../shared/components/Form";
 import { ConfirmDialog, Drawer } from "../../shared/components/Overlay";
 import { PageHeader } from "../../shared/components/PageHeader";
 import { useToast } from "../../shared/components/toastContext";
-import { useSessionUser } from "../auth/useAuth";
+import { PERMISSIONS } from "../../shared/permissions/permissions";
+import { usePermissions } from "../../shared/permissions/usePermissions";
 import type { CampaignType } from "./campaignTypesApi";
 import {
   useCampaignTypes,
@@ -19,10 +21,6 @@ import {
 } from "./useCampaignTypes";
 
 const PAGE_SIZE = 10;
-const PERMISSION_LIST = "CAMPAIGN_TYPE_LIST";
-const PERMISSION_CREATE = "CAMPAIGN_TYPE_CREATE";
-const PERMISSION_UPDATE = "CAMPAIGN_TYPE_UPDATE";
-const PERMISSION_DELETE = "CAMPAIGN_TYPE_DELETE";
 const FORM_ID = "campaign-type-form";
 
 function resolveSaveError(error: unknown): string {
@@ -128,13 +126,13 @@ function CampaignTypeDrawer({
 }
 
 export function CampaignTypesPage() {
-  const user = useSessionUser();
   const showToast = useToast();
-  const permissions = new Set(user?.permissions ?? []);
-  const canList = permissions.has(PERMISSION_LIST);
-  const canCreate = permissions.has(PERMISSION_CREATE);
-  const canUpdate = permissions.has(PERMISSION_UPDATE);
-  const canDelete = permissions.has(PERMISSION_DELETE);
+  const { has, hasAny } = usePermissions();
+  const canList = has(PERMISSIONS.CAMPAIGN_TYPE_LIST);
+  const hasRowActions = hasAny([
+    PERMISSIONS.CAMPAIGN_TYPE_UPDATE,
+    PERMISSIONS.CAMPAIGN_TYPE_DELETE,
+  ]);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [page, setPage] = useState(0);
@@ -245,7 +243,7 @@ export function CampaignTypesPage() {
       header: "Tipo",
       cell: (campaignType) => <span className="font-medium text-fg">{campaignType.name}</span>,
     },
-    ...(canUpdate || canDelete
+    ...(hasRowActions
       ? [
           {
             header: "Acciones",
@@ -253,7 +251,7 @@ export function CampaignTypesPage() {
             width: "110px",
             cell: (campaignType: CampaignType) => (
               <div className="flex justify-end gap-0.5">
-                {canUpdate && (
+                <Can permission={PERMISSIONS.CAMPAIGN_TYPE_UPDATE}>
                   <Button
                     variant="ghost"
                     size="sm"
@@ -261,8 +259,8 @@ export function CampaignTypesPage() {
                     label={`Editar ${campaignType.name}`}
                     onClick={() => openEditDrawer(campaignType)}
                   />
-                )}
-                {canDelete && (
+                </Can>
+                <Can permission={PERMISSIONS.CAMPAIGN_TYPE_DELETE}>
                   <Button
                     variant="ghost"
                     size="sm"
@@ -273,7 +271,7 @@ export function CampaignTypesPage() {
                       setDeleteTarget(campaignType);
                     }}
                   />
-                )}
+                </Can>
               </div>
             ),
           },
@@ -287,11 +285,11 @@ export function CampaignTypesPage() {
         title="Tipos de campaña"
         count={listQuery.data ? totalElements : undefined}
         actions={
-          canCreate ? (
+          <Can permission={PERMISSIONS.CAMPAIGN_TYPE_CREATE}>
             <Button variant="primary" icon={Plus} onClick={openCreateDrawer}>
               Añadir
             </Button>
-          ) : undefined
+          </Can>
         }
       />
 

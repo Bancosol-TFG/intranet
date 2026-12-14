@@ -1,6 +1,13 @@
 import { createContext, useContext } from "react";
 
-export type ShowToast = (message: string, onUndo?: () => void) => void;
+export type ToastTone = "ok" | "danger";
+
+export type ToastOptions = {
+  tone?: ToastTone;
+  onUndo?: () => void;
+};
+
+export type ShowToast = (message: string, options?: (() => void) | ToastOptions) => void;
 
 export const ToastContext = createContext<ShowToast>(() => {});
 

@@ -25,6 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
@@ -47,7 +49,12 @@ class ControllerPermissionIntegrationTests {
                 .andExpect(status().isOk());
 
         mockMvc.perform(get("/zones").with(user("zone-reader").authorities(() -> "ZONE_READ")))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.code").value("MISSING_PERMISSION"))
+                .andExpect(jsonPath("$.requiredPermission").value("ZONE_LIST"))
+                .andExpect(jsonPath("$.instance").value("/zones"));
     }
 
     @Test
@@ -58,7 +65,12 @@ class ControllerPermissionIntegrationTests {
 
         mockMvc.perform(get("/zones/{zoneId}", 987654321)
                         .with(user("zone-reader").authorities(() -> "ZONE_LIST")))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.code").value("MISSING_PERMISSION"))
+                .andExpect(jsonPath("$.requiredPermission").value("ZONE_READ"))
+                .andExpect(jsonPath("$.instance").value("/zones/987654321"));
     }
 
     @Test
@@ -71,14 +83,21 @@ class ControllerPermissionIntegrationTests {
     @MethodSource("writeEndpointAccessCases")
     @Transactional
     void enforcesCatalogPermissionsOnValidatedRequests(HttpMethod method, String path, String body,
-            String roleName, CatalogRole role, int expectedStatus) throws Exception {
+            String roleName, CatalogRole role, int expectedStatus, PermissionCode requiredPermission) throws Exception {
         var requestBuilder = request(method, path).contentType(MediaType.APPLICATION_JSON).content(body);
         if (role != null) {
             requestBuilder.with(user(roleName).authorities(role.permissions().stream()
                     .map(reference -> new SimpleGrantedAuthority(reference.name())).toList()));
         }
 
-        mockMvc.perform(requestBuilder).andExpect(status().is(expectedStatus));
+        var resultActions = mockMvc.perform(requestBuilder).andExpect(status().is(expectedStatus));
+        if (expectedStatus == 403) {
+            resultActions
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.status").value(403))
+                    .andExpect(jsonPath("$.code").value("MISSING_PERMISSION"))
+                    .andExpect(jsonPath("$.requiredPermission").value(requiredPermission.name()));
+        }
     }
 
     private static Stream<Arguments> writeEndpointAccessCases() {
@@ -164,7 +183,8 @@ class ControllerPermissionIntegrationTests {
     private record WriteEndpoint(HttpMethod method, String path, String body, PermissionCode permission,
                                  int allowedStatus) {
         Arguments accessCase(CatalogRole role, int expectedStatus) {
-            return Arguments.of(method, path, body, role == null ? "anonymous" : role.name(), role, expectedStatus);
+            return Arguments.of(method, path, body, role == null ? "anonymous" : role.name(), role, expectedStatus,
+                    permission);
         }
     }
 

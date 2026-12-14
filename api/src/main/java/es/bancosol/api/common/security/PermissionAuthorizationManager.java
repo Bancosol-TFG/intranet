@@ -47,7 +47,7 @@ public class PermissionAuthorizationManager implements AuthorizationManager<Meth
             permissionAccessTrace.recordDeniedAccess(permissionCode, endpoint);
         }
 
-        return new AuthorizationDecision(allowed);
+        return new PermissionAuthorizationResult(allowed, permissionCode);
     }
 
     private boolean isAllowed(Authentication authentication, PermissionCode permissionCode) {

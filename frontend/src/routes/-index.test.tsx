@@ -1,9 +1,11 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routeTree } from "../routeTree.gen";
+import { request } from "../shared/api/client";
 import { clearSession, getCurrentUser, startSession } from "../shared/api/session";
+import { PERMISSIONS } from "../shared/permissions/permissions";
 
 const AUTHENTICATED_SESSION = {
   accessToken: "valid-token",
@@ -94,5 +96,61 @@ describe("plantilla base y sesión", () => {
     expect(await screen.findByRole("heading", { name: "Iniciar sesión" })).toBeInTheDocument();
     expect(getCurrentUser()).toBeNull();
     expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/auth/logout"))).toBe(true);
+  });
+
+  it("oculta Tipos de campaña en la barra lateral y en Ctrl+K si faltan sus permisos aunque el rol sea ADMIN", async () => {
+    const user = userEvent.setup();
+    renderApp("/");
+
+    await screen.findByRole("heading", { name: "Inicio" });
+    expect(screen.queryByRole("link", { name: "Tipos de campaña" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Buscar/i }));
+    expect(screen.queryByRole("button", { name: "Tipos de campaña" })).not.toBeInTheDocument();
+  });
+
+  it("muestra Tipos de campaña en la barra lateral si el usuario tiene cualquiera de sus permisos", async () => {
+    startSession({
+      ...AUTHENTICATED_SESSION,
+      user: {
+        ...AUTHENTICATED_SESSION.user,
+        roles: ["COORDINATOR"],
+        permissions: [PERMISSIONS.CAMPAIGN_TYPE_CREATE],
+      },
+    });
+    renderApp("/");
+
+    await screen.findByRole("heading", { name: "Inicio" });
+    expect(screen.getByRole("link", { name: "Tipos de campaña" })).toBeInTheDocument();
+  });
+
+  it("bloquea el acceso directo por URL sin permisos sin lanzar peticiones a la API", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+    renderApp("/campaign-types");
+
+    expect(await screen.findByText("Sin permisos de acceso")).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("muestra un toast de error global ante un 403 normalizado sin consultar /permissions", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      jsonResponse(403, {
+        status: 403,
+        code: "MISSING_PERMISSION",
+        requiredPermission: PERMISSIONS.CAMPAIGN_TYPE_CREATE,
+      }),
+    );
+
+    renderApp("/");
+    await screen.findByRole("heading", { name: "Inicio" });
+
+    await act(async () => {
+      await expect(request("/campaign-types", { method: "POST" })).rejects.toThrow();
+    });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("CAMPAIGN_TYPE_CREATE");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    errorSpy.mockRestore();
   });
 });
